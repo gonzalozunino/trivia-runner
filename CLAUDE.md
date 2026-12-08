@@ -1,6 +1,6 @@
 # Trivia Runner: project rules
 
-A Spanish trivia + runner game for primary-school kids, in the style of Geometry Dash. The engine works with any topic; each build ships one topic from `topics/`. A topic is split into independent, selectable levels; each level has its own difficulty (facil → demonio) and asks about its own part of the topic. Plain HTML/CSS/JS (ES modules), no framework.
+A Spanish trivia + runner game for primary-school kids, in the style of Geometry Dash. The engine works with any topic. The full build opens on a catalog: subject → topic → game, where the games are Trivia Runner and the standalone pages of `games/`, all fed by the chosen topic's questions; `--topic=<id>` builds Trivia Runner with one topic and no catalog. A topic is split into independent, selectable levels; each level has its own difficulty (facil → demonio) and asks about its own part of the topic. Plain HTML/CSS/JS (ES modules), no framework.
 
 ## Architecture rules (always follow)
 
@@ -19,8 +19,10 @@ Markup defines structure. Styles define appearance. Logic defines behavior. Data
 | Folder | Responsibility |
 |---|---|
 | `topics/<id>/index.js` | A topic: levels (each with difficulty, questions, optional `general`, scenery, collectible, finish), general questions, optional concepts/sequence/categories, wording, hero, sceneries |
-| `src/activeTopic.js` | Which topic this build uses (overridable with `--topic=<id>`) |
-| `src/topic/` | `validateTopic` (Spanish error messages for topic authors), `prepareTopic` (defaults), `defaults.js` |
+| `topics/index.js` | The catalog: every topic (`TOPICS`) and the subjects (`SUBJECTS`, from `subjects.js`); `repaso.js` builds one 6.º grado review topic per subject from `banco-6to-grado.js` |
+| `src/activeCatalog.js` | What this build ships: the whole catalog, or one topic with `--topic=<id>` |
+| `games/` | The other catalog games: self-contained HTML pages (own markup, style and logic) that get their questions only through `games/shared/bridge.js` (`TR.preguntas()`); `games/index.js` lists every game for the catalog. Layer rules 1-5 apply to the engine, not inside these pages |
+| `src/topic/` | `validateTopic` (Spanish error messages for topic authors), `prepareTopic` (defaults), `defaults.js`, `validateCatalog`, `flattenTopic` (topic questions in the format of `games/`) |
 | `index.html` | Markup: stage, HUD and overlay screens |
 | `styles/` | Tokens, base, and one stylesheet per screen; `main.css` imports them |
 | `src/data/` | Engine config: physics, difficulties (`DIFFICULTY`), layout, scoring, obstacle patterns and per-difficulty pools, texts, sounds, music, visuals, controls |
@@ -29,21 +31,23 @@ Markup defines structure. Styles define appearance. Logic defines behavior. Data
 | `src/systems/` | Level building, collisions (incl. jump pads), effects state, question factory/picker/history, level progress, records |
 | `src/game/` | `Game` state machine and rules; `states.js` |
 | `src/render/` | Canvas drawing: generic sceneries (interface in `scenery.js`), sprites, collectibles, effects, `Renderer` |
-| `src/ui/` | DOM views, one per screen (menu, level select, level intro, quiz, pause, results, records), plus screen manager and stage scaling |
+| `src/ui/` | DOM views, one per screen (catalog, menu, level select, level intro, quiz, pause, results, records), plus screen manager, stage scaling and `route.js` (which screen the address opens) |
 | `src/audio/`, `src/input/`, `src/core/`, `src/utils/` | Audio engine, input → actions, game loop, helpers |
 | `tests/` | `node --test` suites; every topic in `topics/` is validated automatically; `fixtures/miniTopic.js` proves the engine works with a bare topic; `solver.js` + `patterns.test.js` prove every pair of patterns is passable at each difficulty's speed |
-| `scripts/` | Dev server and single-file build (`--topic=<id>`) |
+| `scripts/` | Dev server and build (`--topic=<id>`); `gamesData.mjs` inlines the questions and the bridge into the pages of `games/` |
 
 ## Commands
 
 - `npm install`: once, installs esbuild (only needed to build)
 - `npm run dev [-- --topic=<id>]`: serves the game at http://localhost:8000 (modules don't load from `file://`)
 - `npm test`: unit tests
-- `npm run build [-- --topic=<id>]`: writes `dist/<id>.html`, a single self-contained file that works offline
+- `npm run build`: writes `dist/index.html` (catalog + Trivia Runner) and `dist/games/*.html`, all working offline
+- `npm run build -- --topic=<id>`: writes `dist/<id>.html`, a single self-contained file with one topic
 
 ## Content conventions
 
 - Obstacle patterns: after adding or changing one, `npm test` must still show every pattern pair passable (tests/patterns.test.js). Leave landing room after anything tall.
+- Topics: every topic has an `area` (a subject id from `topics/subjects.js`) and is listed in `topics/index.js`; tests fail otherwise.
 - Questions: the correct answer is always **first** in `answers`; they are shuffled at play time. Use `group` when two questions cover the same idea so they don't appear in the same game.
 - Concept names carry their Spanish article ("el hígado", "la Tierra"); generated questions rely on it.
 - All player-facing text is in Spanish. The sistema digestivo topic follows the school syllabus: función del sistema digestivo; ingestión y digestión; órganos, glándulas y partes con su función; recorrido del alimento.

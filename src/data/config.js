@@ -101,3 +101,12 @@ export const STORAGE_KEYS = {
   progress: topicId => `tr.${topicId}.progress`,
   seenQuestions: topicId => `tr.${topicId}.seen`,
 };
+
+/**
+ * Address parameters of the catalog: ?asignatura=<id> (its topics), &tema=<id> (that topic's games),
+ * ?jugar=<topic id> (Trivia Runner on that topic). The games of games/ read "tema" too.
+ */
+export const ROUTE_PARAMS = { subject: "asignatura", topic: "tema", play: "jugar" };
+
+/** Difficulty (1 easy, 2 medium, 3 hard) that the catalog games give to the questions of each level difficulty. */
+export const GAME_QUESTION_DIFFICULTY = { facil: 1, normal: 2, dificil: 2, "muy-dificil": 3, extremo: 3, demonio: 3, general: 2 };

@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<!-- Cascada del Saber: juego del catálogo de Trivia Runner. Las preguntas no van acá: las pone games/shared/bridge.js
+     (lo agregan "npm run dev" y "npm run build") según el tema elegido. Ver games/README.md. -->
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Cascada del Saber · Trivia match-3</title>
+<meta name="claude:search" content="Juego de puzzle match-3 en español donde cada ficha es una materia escolar. Al unir fichas se llenan barras por materia y aparecen preguntas de trivia de 6.º grado con bonus por acertar. Tablero colorido de 8x8 con fichas especiales, combos, niveles y racha de respuestas.">
+<style>
+  :root{
+    --bg1:#1b1446; --bg2:#2d1b69; --panel:#ffffff14; --txt:#fff; --gold:#ffd166;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;color:var(--txt);
+    background:radial-gradient(circle at 20% 10%,#4b2a9a 0,transparent 40%),
+               radial-gradient(circle at 85% 90%,#0e6c8a 0,transparent 45%),
+               linear-gradient(160deg,var(--bg1),var(--bg2));
+    min-height:100vh;display:flex;flex-direction:column;align-items:center;
+    user-select:none;-webkit-user-select:none;touch-action:manipulation;
+  }
+  header{width:100%;max-width:900px;display:flex;align-items:center;justify-content:space-between;padding:10px 14px 4px}
+  h1{font-size:clamp(18px,4vw,28px);margin:0;letter-spacing:.5px;
+     background:linear-gradient(90deg,#ffd166,#ff8fab,#9bf6ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .iconbtn{background:var(--panel);border:1px solid #ffffff30;color:#fff;border-radius:10px;font-size:18px;padding:6px 10px;cursor:pointer}
+  #hud{width:100%;max-width:900px;display:flex;gap:8px;padding:4px 14px;flex-wrap:wrap}
+  .stat{flex:1;min-width:90px;background:var(--panel);border:1px solid #ffffff25;border-radius:12px;padding:6px 10px;text-align:center}
+  .stat b{display:block;font-size:22px}
+  .stat small{opacity:.8;font-size:12px;text-transform:uppercase;letter-spacing:.8px}
+  #goalbar{height:8px;background:#ffffff22;border-radius:6px;margin-top:4px;overflow:hidden}
+  #goalfill{height:100%;width:0;background:linear-gradient(90deg,#ffd166,#06d6a0);transition:width .3s}
+  #streak{color:var(--gold)}
+  main{width:100%;max-width:900px;display:flex;gap:14px;padding:8px 14px 20px;justify-content:center;align-items:flex-start;flex-wrap:wrap}
+  #boardwrap{position:relative;border-radius:18px;padding:8px;background:#0b0a2488;border:2px solid #ffffff22;box-shadow:0 10px 40px #0008}
+  canvas{display:block;border-radius:12px;touch-action:none;cursor:pointer}
+  #meters{display:grid;grid-template-columns:1fr;gap:8px;min-width:210px;flex:0 1 240px}
+  .meter{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid #ffffff22;border-radius:12px;padding:6px 8px}
+  .meter canvas{width:34px;height:34px;border-radius:8px;flex:none;cursor:default}
+  .meter .info{flex:1;min-width:0}
+  .meter .name{font-size:13px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meter .bar{height:9px;background:#ffffff22;border-radius:6px;overflow:hidden;margin-top:4px}
+  .meter .fill{height:100%;width:0;transition:width .3s;border-radius:6px}
+  .meter.full{animation:pulse .6s infinite alternate}
+  @keyframes pulse{to{box-shadow:0 0 14px #fff8}}
+  @media (max-width:760px){ #meters{grid-template-columns:1fr 1fr 1fr;flex-basis:100%;min-width:0} .meter .name{font-size:11px} }
+  @media (max-width:420px){ #meters{grid-template-columns:1fr 1fr} .stat{min-width:0;padding:4px 6px} .stat b{font-size:18px} .stat small{font-size:10px;letter-spacing:0} #hud{flex-wrap:nowrap} }
+
+  .overlay{position:fixed;inset:0;background:#0a0820cc;display:none;align-items:center;justify-content:center;z-index:10;padding:14px;backdrop-filter:blur(3px)}
+  .overlay.show{display:flex}
+  .card{background:linear-gradient(170deg,#2e2378,#1c1550);border:2px solid #ffffff30;border-radius:20px;padding:20px;max-width:560px;width:100%;
+        box-shadow:0 20px 60px #000a;animation:pop .25s ease-out}
+  @keyframes pop{from{transform:scale(.85);opacity:0}}
+  .card h2{margin:0 0 8px;font-size:24px}
+  .card p{line-height:1.45;margin:8px 0}
+  .tag{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:bold;color:#fff}
+  .qtext{font-size:clamp(17px,3.6vw,21px);font-weight:bold;margin:14px 0}
+  .opts{display:grid;gap:10px}
+  .opt{text-align:left;font:inherit;font-size:16px;color:#fff;background:#ffffff14;border:2px solid #ffffff35;border-radius:12px;padding:11px 14px;cursor:pointer;transition:transform .1s,background .15s}
+  .opt:hover:not(:disabled){background:#ffffff28;transform:translateX(3px)}
+  .opt .k{display:inline-block;width:26px;height:26px;line-height:24px;text-align:center;border-radius:50%;background:#ffffff25;margin-right:8px;font-weight:bold}
+  .opt.ok{background:#06d6a055;border-color:#06d6a0}
+  .opt.bad{background:#ef476f55;border-color:#ef476f}
+  .opt:disabled{cursor:default}
+  .feedback{margin-top:12px;padding:10px 12px;border-radius:12px;background:#ffffff12;display:none}
+  .feedback.show{display:block}
+  .btn{font:inherit;font-weight:bold;font-size:17px;border:none;border-radius:12px;padding:11px 22px;cursor:pointer;color:#1b1446;background:linear-gradient(90deg,#ffd166,#ffb703);box-shadow:0 4px 0 #b07d00}
+  .btn:active{transform:translateY(2px);box-shadow:0 2px 0 #b07d00}
+  .row{display:flex;gap:10px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+  .legend{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}
+  .legend div{display:flex;align-items:center;gap:6px;font-size:14px}
+  .legend canvas{width:28px;height:28px;border-radius:6px}
+  .stars{font-size:32px;letter-spacing:4px;color:var(--gold)}
+  ul.tips{padding-left:20px;margin:6px 0} ul.tips li{margin:4px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>✦ Cascada del Saber</h1>
+  <div>
+    <button class="iconbtn" id="btnSound" title="Sonido">🔊</button>
+    <button class="iconbtn" id="btnHelp" title="Cómo jugar">?</button>
+  </div>
+</header>
+
+<div id="hud">
+  <div class="stat"><small>Nivel</small><b id="hLevel">1</b></div>
+  <div class="stat" style="flex:2"><small>Puntos / Meta</small><b><span id="hScore">0</span> / <span id="hTarget">0</span></b><div id="goalbar"><div id="goalfill"></div></div></div>
+  <div class="stat"><small>Movidas</small><b id="hMoves">0</b></div>
+  <div class="stat"><small>Racha</small><b id="streak">x1</b></div>
+</div>
+
+<main>
+  <div id="boardwrap"><canvas id="board"></canvas></div>
+  <div id="meters"></div>
+</main>
+
+<!-- Pantalla de inicio / ayuda -->
+<div class="overlay show" id="ovStart"><div class="card">
+  <h2>✦ Cascada del Saber</h2>
+  <p>Intercambiá dos fichas vecinas para formar <b>líneas de 3 o más</b> iguales. Cada ficha es una materia:</p>
+  <div class="legend" id="legend"></div>
+  <ul class="tips">
+    <li>Cada ficha que rompés llena la barra de su materia. <b>Barra llena = pregunta.</b></li>
+    <li>Si acertás: <b>puntos extra</b>, <b>+2 movidas</b> y aparece una ficha <b>Chispa</b> ✸ que explota todo a su alrededor.</li>
+    <li>Línea de 4: ficha <b>Rayo</b> que limpia una fila o columna. Forma de L o T: ficha <b>Chispa</b>.</li>
+    <li>Acertá varias seguidas para subir la <b>racha</b> y multiplicar tus puntos.</li>
+    <li>Llegá a la meta de puntos antes de quedarte sin movidas.</li>
+  </ul>
+  <div class="row"><span id="bestTxt" style="margin-right:auto;align-self:center;opacity:.8"></span><button class="btn" id="btnStart">¡A jugar!</button></div>
+</div></div>
+
+<!-- Pregunta -->
+<div class="overlay" id="ovQ"><div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    <span class="tag" id="qTag"></span><span id="qDif" style="color:var(--gold)"></span>
+  </div>
+  <div class="qtext" id="qText"></div>
+  <div class="opts" id="qOpts"></div>
+  <div class="feedback" id="qFb"></div>
+  <div class="row" id="qRow" style="display:none"><button class="btn" id="btnQNext">Seguir</button></div>
+</div></div>
+
+<!-- Fin de nivel / juego -->
+<div class="overlay" id="ovEnd"><div class="card" style="text-align:center">
+  <h2 id="eTitle"></h2>
+  <div class="stars" id="eStars"></div>
+  <p id="eText"></p>
+  <div class="row" style="justify-content:center"><button class="btn" id="btnEnd"></button></div>
+</div></div>
+
+<script>
+"use strict";
+const PREGUNTAS = TR.preguntas();
+
+// ---------- Grupos de materias (cada uno es un tipo de ficha) ----------
+const GROUPS = [
+  {name:"Lengua e Inglés", color:"#8b5cf6", dark:"#5b2fc9", icon:"book",  subjects:["Lengua y Literatura","Lengua Extranjera: Inglés"]},
+  {name:"Matemática",      color:"#3b82f6", dark:"#1d4fb8", icon:"math",  subjects:["Matemática"]},
+  {name:"Naturales",       color:"#22c55e", dark:"#138a3e", icon:"leaf",  subjects:["Ciencias Naturales"]},
+  {name:"Sociales y Ciudadanía", color:"#f97316", dark:"#b84a06", icon:"globe", subjects:["Ciencias Sociales","Ciudadanía y Participación"]},
+  {name:"Tecnología",      color:"#06b6d4", dark:"#0a7d93", icon:"gear",  subjects:["Educación Tecnológica y Ciencias de la Computación"]},
+  {name:"Artes y Ed. Física", color:"#ec4899", dark:"#a8166a", icon:"star",
+   subjects:["Educación Física","Educación Artística: Música","Educación Artística: Artes Visuales","Educación Artística: Danza","Educación Artística: Teatro"]},
+];
+const N = 8, TYPES = GROUPS.length, CAP = 12, MOVES_PER_LEVEL = 22;
+const targetFor = lvl => 900 + (lvl-1)*700;
+
+// ---------- Mazos de preguntas por grupo ----------
+// Con un tema elegido, todas las fichas preguntan de ese tema
+const decks = GROUPS.map(g => PREGUNTAS.filter(q => TR.tema || g.subjects.includes(q.materia)));
+const used = new Set();
+function pickQuestion(gi, level){
+  const maxDif = Math.min(3, level);
+  let pool = decks[gi].filter(q => !used.has(q.id) && q.dificultad <= maxDif);
+  if(!pool.length) pool = decks[gi].filter(q => !used.has(q.id));
+  if(!pool.length){ decks[gi].forEach(q => used.delete(q.id)); pool = decks[gi].filter(q=>q.dificultad<=maxDif); }
+  if(!pool.length) pool = decks[gi].slice();
+  const q = pool[Math.floor(Math.random()*pool.length)];
+  used.add(q.id);
+  return q;
+}
+
+// ---------- Sonido (sintetizado, sin archivos) ----------
+let soundOn = true, actx = null;
+function beep(freq, dur=0.1, type="sine", vol=0.12, delay=0){
+  if(!soundOn) return;
+  try{
+    actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+    const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t+dur);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t+dur+0.02);
+  }catch(e){}
+}
+const sfx = {
+  pop:c=>beep(420+c*90,0.12,"triangle"),
+  swapBad:()=>{beep(220,0.08,"square",0.06);beep(180,0.1,"square",0.06,0.08)},
+  special:()=>{beep(880,0.2,"sawtooth",0.05);beep(1320,0.25,"sine",0.08,0.05)},
+  ok:()=>[523,659,784,1046].forEach((f,i)=>beep(f,0.15,"triangle",0.12,i*0.08)),
+  bad:()=>{beep(300,0.2,"sine",0.1);beep(220,0.3,"sine",0.1,0.15)},
+  meter:()=>[660,880].forEach((f,i)=>beep(f,0.12,"sine",0.1,i*0.1)),
+};
+
+// ---------- Dibujo de íconos (arte vectorial propio) ----------
+function roundRect(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function drawIcon(ctx, kind, cx, cy, s){
+  ctx.save(); ctx.translate(cx,cy); ctx.fillStyle="#fff"; ctx.strokeStyle="#fff"; ctx.lineCap="round"; ctx.lineJoin="round";
+  ctx.lineWidth = s*0.09;
+  if(kind==="book"){
+    ctx.beginPath(); ctx.moveTo(0,-s*0.22); ctx.quadraticCurveTo(-s*0.2,-s*0.32,-s*0.4,-s*0.24); ctx.lineTo(-s*0.4,s*0.28);
+    ctx.quadraticCurveTo(-s*0.2,s*0.2,0,s*0.3); ctx.quadraticCurveTo(s*0.2,s*0.2,s*0.4,s*0.28); ctx.lineTo(s*0.4,-s*0.24);
+    ctx.quadraticCurveTo(s*0.2,-s*0.32,0,-s*0.22); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle="#0003"; ctx.lineWidth=s*0.05; ctx.beginPath(); ctx.moveTo(0,-s*0.2); ctx.lineTo(0,s*0.28); ctx.stroke();
+  } else if(kind==="math"){
+    ctx.lineWidth=s*0.13;
+    ctx.beginPath(); ctx.moveTo(-s*0.36,-s*0.16); ctx.lineTo(-s*0.04,-s*0.16); ctx.moveTo(-s*0.2,-s*0.32); ctx.lineTo(-s*0.2,0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(s*0.08,-s*0.16); ctx.lineTo(s*0.38,-s*0.16); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-s*0.34,s*0.12); ctx.lineTo(-s*0.08,s*0.36); ctx.moveTo(-s*0.08,s*0.12); ctx.lineTo(-s*0.34,s*0.36); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(s*0.08,s*0.2); ctx.lineTo(s*0.38,s*0.2); ctx.moveTo(s*0.08,s*0.32); ctx.lineTo(s*0.38,s*0.32); ctx.lineWidth=s*0.08; ctx.stroke();
+  } else if(kind==="leaf"){
+    ctx.rotate(-0.7);
+    ctx.beginPath(); ctx.moveTo(0,-s*0.42); ctx.quadraticCurveTo(s*0.36,-s*0.05,0,s*0.36); ctx.quadraticCurveTo(-s*0.36,-s*0.05,0,-s*0.42); ctx.fill();
+    ctx.strokeStyle="#0003"; ctx.lineWidth=s*0.05; ctx.beginPath(); ctx.moveTo(0,-s*0.3); ctx.lineTo(0,s*0.46); ctx.stroke();
+  } else if(kind==="globe"){
+    ctx.beginPath(); ctx.arc(0,0,s*0.36,0,Math.PI*2); ctx.stroke();
+    ctx.lineWidth=s*0.06;
+    ctx.beginPath(); ctx.ellipse(0,0,s*0.15,s*0.36,0,0,Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-s*0.36,0); ctx.lineTo(s*0.36,0); ctx.moveTo(-s*0.3,-s*0.18); ctx.lineTo(s*0.3,-s*0.18); ctx.moveTo(-s*0.3,s*0.18); ctx.lineTo(s*0.3,s*0.18); ctx.stroke();
+  } else if(kind==="gear"){
+    const teeth=8, ro=s*0.4, ri=s*0.29;
+    ctx.beginPath();
+    for(let i=0;i<teeth*2;i++){ const a=i*Math.PI/teeth, r=(i%2===0)?ro:ri;
+      ctx.lineTo(Math.cos(a-0.18)*r,Math.sin(a-0.18)*r); ctx.lineTo(Math.cos(a+0.18)*r,Math.sin(a+0.18)*r); }
+    ctx.closePath(); ctx.fill();
+    ctx.globalCompositeOperation="destination-out"; ctx.beginPath(); ctx.arc(0,0,s*0.13,0,Math.PI*2); ctx.fill();
+  } else if(kind==="star"){
+    ctx.beginPath();
+    for(let i=0;i<10;i++){ const a=-Math.PI/2+i*Math.PI/5, r=i%2?s*0.17:s*0.42; ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r); }
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawTileBase(ctx, gi, x, y, size){
+  const g = GROUPS[gi], p = size*0.06, r = size*0.24;
+  const grad = ctx.createLinearGradient(x, y, x, y+size);
+  grad.addColorStop(0, g.color); grad.addColorStop(1, g.dark);
+  ctx.fillStyle = grad; roundRect(ctx, x+p, y+p, size-2*p, size-2*p, r); ctx.fill();
+  ctx.fillStyle = "#ffffff30"; roundRect(ctx, x+p*1.8, y+p*1.6, size-3.6*p, size*0.32, r*0.7); ctx.fill();
+  drawIcon(ctx, g.icon, x+size/2, y+size/2+size*0.02, size*0.72);
+}
+function miniIcon(gi, px){
+  const c = document.createElement("canvas"), d = window.devicePixelRatio||1;
+  c.width = c.height = px*d; c.style.width = c.style.height = px+"px";
+  const ctx = c.getContext("2d"); ctx.scale(d,d); drawTileBase(ctx, gi, 0, 0, px); return c;
+}
+
+// ---------- Estado ----------
+const cv = document.getElementById("board"), ctx = cv.getContext("2d");
+let cell = 56, DPR = 1;
+let board = [];         // board[r][c] = {t, sp, rx, ry, v, flash}
+let dying = [];         // fichas desapareciendo
+let particles = [], floaters = [];
+let state = "start";    // start | idle | busy | question | end
+let level = 1, score = 0, levelStart = 0, moves = MOVES_PER_LEVEL, streak = 0;
+let meters = new Array(TYPES).fill(0);
+let selected = null, hint = null, lastAction = performance.now();
+let stats = {asked:0, correct:0, levelAsked:0, levelCorrect:0};
+let best = 0; try{ best = +(localStorage.getItem("cascada_best")||0); }catch(e){}
+
+function newTile(t, r, c, fromRow){ return {t, sp:null, rx:c, ry:fromRow??r, v:0, flash:0}; }
+const rnd = n => Math.floor(Math.random()*n);
+
+function fillBoard(){
+  do{
+    board = [];
+    for(let r=0;r<N;r++){ board.push([]);
+      for(let c=0;c<N;c++){
+        let t; do{ t=rnd(TYPES); }while(
+          (c>=2 && board[r][c-1].t===t && board[r][c-2].t===t) ||
+          (r>=2 && board[r-1][c].t===t && board[r-2][c].t===t));
+        board[r].push(newTile(t, r, c, r - N - 1));
+      }}
+  }while(!findMove());
+}
+
+// ---------- Lógica de combinaciones ----------
+function findGroups(){
+  const groups = [];
+  for(let r=0;r<N;r++){ let c=0;
+    while(c<N){ const t=board[r][c]?.t; let e=c+1;
+      while(e<N && board[r][e] && board[r][e].t===t) e++;
+      if(t!==undefined && e-c>=3){ const cells=[]; for(let k=c;k<e;k++) cells.push([r,k]); groups.push({dir:"h",t,cells}); }
+      c=e; } }
+  for(let c=0;c<N;c++){ let r=0;
+    while(r<N){ const t=board[r][c]?.t; let e=r+1;
+      while(e<N && board[e][c] && board[e][c].t===t) e++;
+      if(t!==undefined && e-r>=3){ const cells=[]; for(let k=r;k<e;k++) cells.push([k,c]); groups.push({dir:"v",t,cells}); }
+      r=e; } }
+  return groups;
+}
+function matchAt(r,c){
+  const t = board[r][c].t; let h=1, v=1;
+  for(let k=c-1;k>=0&&board[r][k].t===t;k--) h++;
+  for(let k=c+1;k<N&&board[r][k].t===t;k++) h++;
+  for(let k=r-1;k>=0&&board[k][c].t===t;k--) v++;
+  for(let k=r+1;k<N&&board[k][c].t===t;k++) v++;
+  return h>=3||v>=3;
+}
+function swapCells(a,b){ const t=board[a[0]][a[1]]; board[a[0]][a[1]]=board[b[0]][b[1]]; board[b[0]][b[1]]=t; }
+function findMove(){
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+    for(const [dr,dc] of [[0,1],[1,0]]){ const r2=r+dr,c2=c+dc; if(r2>=N||c2>=N) continue;
+      swapCells([r,c],[r2,c2]); const ok = matchAt(r,c)||matchAt(r2,c2); swapCells([r,c],[r2,c2]);
+      if(ok) return [[r,c],[r2,c2]]; } }
+  return null;
+}
+
+// ---------- Animación ----------
+let settleResolve = null;
+const wait = ms => new Promise(res => setTimeout(res, ms));
+function settle(){ return new Promise(res => { settleResolve = res; }); }
+function allSettled(){ for(let r=0;r<N;r++) for(let c=0;c<N;c++){ const t=board[r][c]; if(t && (t.rx!==c||t.ry!==r)) return false; } return true; }
+
+let lastT = performance.now();
+function frame(now){
+  const dt = Math.min(0.05, (now-lastT)/1000); lastT = now;
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++){ const t=board[r][c]; if(!t) continue;
+    const dx=c-t.rx, dy=r-t.ry, d=Math.hypot(dx,dy);
+    if(d>0){ t.v = Math.min(20, (t.v||5) + 40*dt); const step=t.v*dt;
+      if(step>=d){ t.rx=c; t.ry=r; t.v=0; } else { t.rx+=dx/d*step; t.ry+=dy/d*step; } }
+    if(t.flash>0) t.flash=Math.max(0,t.flash-dt*1.5);
+  }
+  if(settleResolve && allSettled()){ const f=settleResolve; settleResolve=null; f(); }
+  dying = dying.filter(d => (d.s -= dt*5) > 0);
+  particles = particles.filter(p => { p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=600*dt; p.life-=dt; return p.life>0; });
+  floaters = floaters.filter(f => { f.y-=40*dt; f.life-=dt; return f.life>0; });
+  if(state==="idle" && !hint && now-lastAction>6000) hint = findMove();
+  draw(now);
+  requestAnimationFrame(frame);
+}
+
+function draw(now){
+  const W = N*cell;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.clearRect(0,0,W,W);
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+    ctx.fillStyle = (r+c)%2 ? "#ffffff0d" : "#ffffff17"; ctx.fillRect(c*cell,r*cell,cell,cell);
+  }
+  ctx.save(); ctx.beginPath(); ctx.rect(0,0,W,W); ctx.clip();
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++){ const t=board[r][c]; if(!t) continue;
+    let s = 1, ox=0;
+    if(hint && hint.some(h=>h[0]===r&&h[1]===c)) s = 1 + 0.07*Math.sin(now/120);
+    if(selected && selected[0]===r && selected[1]===c) s = 1.1 + 0.03*Math.sin(now/90);
+    if(t.shake){ ox = Math.sin(now/25)*cell*0.06; }
+    drawTile(t, t.rx*cell+ox, t.ry*cell, s, now);
+  }
+  for(const d of dying) drawTile(d.tile, d.x*cell, d.y*cell, d.s, now);
+  ctx.restore();
+  if(selected){ ctx.strokeStyle="#fff"; ctx.lineWidth=3; roundRect(ctx, selected[1]*cell+2, selected[0]*cell+2, cell-4, cell-4, cell*0.24); ctx.stroke(); }
+  for(const p of particles){ ctx.globalAlpha=Math.max(0,p.life/p.max); ctx.fillStyle=p.col; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill(); }
+  ctx.globalAlpha=1;
+  for(const f of floaters){ ctx.globalAlpha=Math.min(1,f.life*2); ctx.font=`bold ${f.size}px Trebuchet MS, sans-serif`; ctx.textAlign="center";
+    ctx.lineWidth=4; ctx.strokeStyle="#1b1446"; ctx.strokeText(f.text,f.x,f.y); ctx.fillStyle=f.col; ctx.fillText(f.text,f.x,f.y); }
+  ctx.globalAlpha=1;
+}
+function drawTile(t, x, y, s, now){
+  ctx.save(); ctx.translate(x+cell/2, y+cell/2); ctx.scale(s,s); ctx.translate(-cell/2,-cell/2);
+  if(t.sp==="bomb"){ const pr = 0.5+0.5*Math.sin(now/150);
+    ctx.shadowColor="#ffd166"; ctx.shadowBlur=10+12*pr; }
+  drawTileBase(ctx, t.t, 0, 0, cell);
+  ctx.shadowBlur=0;
+  if(t.sp==="row"||t.sp==="col"){
+    ctx.save(); roundRect(ctx, cell*0.06, cell*0.06, cell*0.88, cell*0.88, cell*0.24); ctx.clip();
+    ctx.fillStyle="#ffffffaa";
+    for(let k=-1;k<=1;k+=2){ if(t.sp==="row") ctx.fillRect(0, cell/2+k*cell*0.33-cell*0.04, cell, cell*0.08);
+                             else ctx.fillRect(cell/2+k*cell*0.33-cell*0.04, 0, cell*0.08, cell); }
+    ctx.restore();
+  }
+  if(t.sp==="bomb"){
+    ctx.strokeStyle="#ffd166"; ctx.lineWidth=cell*0.07; roundRect(ctx, cell*0.08, cell*0.08, cell*0.84, cell*0.84, cell*0.24); ctx.stroke();
+    ctx.fillStyle="#ffd166"; ctx.font=`bold ${cell*0.3}px sans-serif`; ctx.textAlign="center"; ctx.fillText("✸", cell*0.8, cell*0.32);
+  }
+  if(t.flash>0){ ctx.globalAlpha=t.flash; ctx.fillStyle="#fff"; roundRect(ctx, cell*0.06, cell*0.06, cell*0.88, cell*0.88, cell*0.24); ctx.fill(); }
+  ctx.restore();
+}
+function burst(r,c,gi,n=8){
+  const x=(c+0.5)*cell, y=(r+0.5)*cell;
+  for(let i=0;i<n;i++){ const a=Math.random()*Math.PI*2, sp=80+Math.random()*180;
+    particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-120,r:2+Math.random()*3,life:0.6,max:0.6,col:i%3?GROUPS[gi].color:"#fff"}); }
+}
+function floatText(text,x,y,col="#ffd166",size=22){ floaters.push({text,x,y,col,size,life:1.1}); }
+
+// ---------- Turno ----------
+async function trySwap(a,b){
+  state="busy"; selected=null; hint=null;
+  swapCells(a,b); await settle();
+  if(!matchAt(a[0],a[1]) && !matchAt(b[0],b[1])){
+    sfx.swapBad(); swapCells(a,b); await settle();
+    const t1=board[a[0]][a[1]], t2=board[b[0]][b[1]]; t1.shake=t2.shake=true; await wait(250); t1.shake=t2.shake=false;
+    state="idle"; lastAction=performance.now(); return;
+  }
+  moves--; updateHUD();
+  await resolve([a,b]);
+  await afterTurn();
+}
+
+async function resolve(swapPos){
+  let combo = 0;
+  while(true){
+    const groups = findGroups(); if(!groups.length) break;
+    combo++;
+    const key=(r,c)=>r*N+c, clear=new Set(), creations=new Map();
+    const cnt = {};
+    for(const g of groups) for(const [r,c] of g.cells){ const k=key(r,c); cnt[k]=(cnt[k]||0)+1; clear.add(k); }
+    // L o T -> Chispa ; línea de 4+ -> Rayo
+    for(const g of groups){
+      const inter = g.cells.find(([r,c])=>cnt[key(r,c)]>1);
+      if(inter){ creations.set(key(...inter), {t:g.t, sp:"bomb"}); continue; }
+      if(g.cells.length>=4){
+        const sw = swapPos.find(p => g.cells.some(([r,c])=>r===p[0]&&c===p[1]));
+        const pos = sw || g.cells[Math.floor(g.cells.length/2)];
+        if(!creations.has(key(...pos))) creations.set(key(...pos), {t:g.t, sp:g.dir==="h"?"row":"col"});
+      }
+    }
+    // Activar especiales incluidos (en cadena)
+    const queue=[...clear], fired=new Set(); let specialFired=false;
+    while(queue.length){ const k=queue.pop(); if(fired.has(k)) continue; fired.add(k);
+      const r=Math.floor(k/N), c=k%N, t=board[r][c]; if(!t||!t.sp) continue;
+      specialFired=true; const add=[];
+      if(t.sp==="row") for(let x=0;x<N;x++) add.push([r,x]);
+      if(t.sp==="col") for(let y=0;y<N;y++) add.push([y,c]);
+      if(t.sp==="bomb") for(let y=r-1;y<=r+1;y++) for(let x=c-1;x<=c+1;x++) if(y>=0&&y<N&&x>=0&&x<N) add.push([y,x]);
+      for(const [y,x] of add){ const kk=key(y,x); if(!clear.has(kk)){ clear.add(kk); queue.push(kk);} }
+    }
+    for(const k of creations.keys()) clear.delete(k);
+    // Puntaje y barras
+    const mult = streakMult();
+    const removedCount = clear.size + creations.size;
+    const pts = removedCount * 10 * combo * mult;
+    score += pts;
+    let sr=0, sc=0;
+    for(const k of clear){ const r=Math.floor(k/N), c=k%N, t=board[r][c]; sr+=r; sc+=c;
+      meters[t.t] = Math.min(CAP, meters[t.t]+1);
+      dying.push({tile:t, x:c, y:r, s:1}); burst(r,c,t.t); board[r][c]=null; }
+    for(const [k,cr] of creations){ const r=Math.floor(k/N), c=k%N, t=board[r][c];
+      meters[t.t] = Math.min(CAP, meters[t.t]+1);
+      t.t=cr.t; t.sp=cr.sp; t.flash=1; sr+=r; sc+=c; }
+    const n = clear.size+creations.size || 1;
+    floatText("+"+pts, (sc/n+0.5)*cell, (sr/n+0.5)*cell, "#ffd166", 20+Math.min(14,combo*3));
+    if(combo>1) floatText(`¡Combo x${combo}!`, N*cell/2, N*cell*0.18, "#9bf6ff", 26);
+    if(specialFired||creations.size) sfx.special(); else sfx.pop(combo);
+    updateHUD();
+    await wait(200);
+    gravity();
+    await settle();
+    swapPos = [];
+  }
+  return combo;
+}
+function gravity(){
+  for(let c=0;c<N;c++){
+    let w=N-1;
+    for(let r=N-1;r>=0;r--){ if(board[r][c]){ if(w!==r){ board[w][c]=board[r][c]; board[r][c]=null; } w--; } }
+    const missing=w+1;
+    for(let r=w;r>=0;r--){ board[r][c]=newTile(rnd(TYPES), r, c, r-missing); }
+  }
+}
+async function afterTurn(){
+  for(let i=0;i<TYPES;i++){
+    if(meters[i]>=CAP){ meters[i]=0; updateHUD(); sfx.meter(); await wait(250); await askQuestion(i); }
+  }
+  updateHUD();
+  if(score-levelStart >= targetFor(level)){ return endLevel(true); }
+  if(moves<=0){ return endLevel(false); }
+  if(!findMove()){ floatText("¡Mezclando!", N*cell/2, N*cell/2, "#fff", 28); await wait(500); shuffleBoard(); await settle(); await resolve([]); }
+  state="idle"; lastAction=performance.now();
+}
+function shuffleBoard(){
+  const tiles = board.flat();
+  do{
+    for(let i=tiles.length-1;i>0;i--){ const j=rnd(i+1); [tiles[i],tiles[j]]=[tiles[j],tiles[i]]; }
+    for(let r=0;r<N;r++) for(let c=0;c<N;c++) board[r][c]=tiles[r*N+c];
+  }while(!findMove());
+}
+const streakMult = () => streak>=5?3 : streak>=3?2 : 1;
+
+// ---------- Preguntas ----------
+function askQuestion(gi){
+  state="question";
+  return new Promise(resolveQ => {
+    let after = null;
+    const q = pickQuestion(gi, level), g = GROUPS[gi];
+    stats.asked++; stats.levelAsked++;
+    const tag = document.getElementById("qTag");
+    tag.innerHTML=""; tag.style.background=g.color; tag.appendChild(miniIcon(gi,22)); tag.append(" "+q.materia);
+    document.getElementById("qDif").textContent = "★".repeat(q.dificultad)+"☆".repeat(3-q.dificultad);
+    document.getElementById("qText").textContent = q.pregunta;
+    const opts = document.getElementById("qOpts"), fb=document.getElementById("qFb"), row=document.getElementById("qRow");
+    opts.innerHTML=""; fb.className="feedback"; row.style.display="none";
+    // mezclar opciones
+    const order = [0,1,2,3].sort(()=>Math.random()-0.5);
+    const buttons = [];
+    order.forEach((oi,idx) => {
+      const b=document.createElement("button"); b.className="opt";
+      b.innerHTML=`<span class="k">${"ABCD"[idx]}</span>`; b.append(q.opciones[oi]);
+      b.onclick = () => answer(oi, b);
+      opts.appendChild(b); buttons.push([oi,b]);
+    });
+    let done=false;
+    function answer(oi, btn){
+      if(done) return; done=true;
+      buttons.forEach(([i,b])=>{ b.disabled=true; if(i===q.correcta) b.classList.add("ok"); });
+      const ok = oi===q.correcta;
+      let msg;
+      if(ok){
+        btn.classList.add("ok"); streak++; stats.correct++; stats.levelCorrect++;
+        const bonus = (100 + 100*q.dificultad) * streakMult();
+        score += bonus; moves += 2; sfx.ok();
+        msg = `<b style="color:#06d6a0">¡Correcto!</b> +${bonus} puntos, +2 movidas y una ficha Chispa ✸.`;
+        after = () => placeBomb(gi);
+      } else {
+        btn.classList.add("bad"); streak=0; sfx.bad();
+        msg = `<b style="color:#ef476f">¡Casi!</b> La respuesta era: <b>${escapeHTML(q.opciones[q.correcta])}</b>.`;
+      }
+      fb.innerHTML = msg + `<br><span style="opacity:.9">💡 ${escapeHTML(q.explicacion)}</span>`;
+      fb.classList.add("show"); row.style.display="flex"; updateHUD();
+      document.getElementById("btnQNext").focus();
+    }
+    document.getElementById("btnQNext").onclick = () => {
+      hide("ovQ"); if(after) after();
+      resolveQ();
+    };
+    show("ovQ");
+  });
+}
+function placeBomb(gi){
+  const spots=[]; for(let r=0;r<N;r++) for(let c=0;c<N;c++) if(!board[r][c].sp) spots.push([r,c]);
+  // preferir una ficha de la misma materia
+  const same = spots.filter(([r,c])=>board[r][c].t===gi);
+  const [r,c] = (same.length?same:spots)[rnd((same.length?same:spots).length)];
+  board[r][c].sp="bomb"; board[r][c].flash=1; burst(r,c,gi,14);
+}
+function escapeHTML(s){ return String(s).replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch])); }
+
+// ---------- Niveles ----------
+function startLevel(){
+  levelStart = score; moves = MOVES_PER_LEVEL; meters.fill(0); stats.levelAsked=0; stats.levelCorrect=0;
+  selected=null; hint=null; fillBoard(); updateHUD();
+  state="busy"; settle().then(()=>{ state="idle"; lastAction=performance.now(); });
+}
+function endLevel(win){
+  state="end";
+  if(score>best){ best=score; try{ localStorage.setItem("cascada_best", best); }catch(e){} }
+  const pct = stats.levelAsked ? stats.levelCorrect/stats.levelAsked : 0;
+  const stars = win ? (pct>=0.85?3:pct>=0.5?2:1) : 0;
+  document.getElementById("eTitle").textContent = win ? `¡Nivel ${level} superado!` : "¡Se terminaron las movidas!";
+  document.getElementById("eStars").textContent = win ? "★".repeat(stars)+"☆".repeat(3-stars) : "";
+  document.getElementById("eText").innerHTML = win
+    ? `Respondiste bien <b>${stats.levelCorrect} de ${stats.levelAsked}</b> preguntas en este nivel.<br>Puntaje total: <b>${score}</b>. ${level<3?"El próximo nivel trae preguntas más difíciles.":""}`
+    : `Llegaste al nivel <b>${level}</b> con <b>${score}</b> puntos.<br>Preguntas acertadas en total: <b>${stats.correct} de ${stats.asked}</b>.<br>Mejor puntaje: <b>${best}</b>.`;
+  const btn = document.getElementById("btnEnd");
+  btn.textContent = win ? "Siguiente nivel" : "Jugar de nuevo";
+  btn.onclick = () => { hide("ovEnd");
+    if(win){ level++; } else { level=1; score=0; streak=0; stats={asked:0,correct:0,levelAsked:0,levelCorrect:0}; }
+    startLevel(); };
+  if(win) sfx.ok(); else sfx.bad();
+  show("ovEnd");
+}
+
+// ---------- HUD ----------
+const meterEls = [];
+function buildUI(){
+  const mw = document.getElementById("meters"), lg = document.getElementById("legend");
+  GROUPS.forEach((g,i) => {
+    const m=document.createElement("div"); m.className="meter";
+    m.appendChild(miniIcon(i,34));
+    const info=document.createElement("div"); info.className="info";
+    info.innerHTML=`<div class="name">${g.name}</div><div class="bar"><div class="fill" style="background:${g.color}"></div></div>`;
+    m.appendChild(info); mw.appendChild(m); meterEls.push(m);
+    const l=document.createElement("div"); l.appendChild(miniIcon(i,28)); l.append(g.name); lg.appendChild(l);
+  });
+}
+function updateHUD(){
+  const tgt = targetFor(level), prog = score-levelStart;
+  document.getElementById("hLevel").textContent=level;
+  document.getElementById("hScore").textContent=prog;
+  document.getElementById("hTarget").textContent=tgt;
+  document.getElementById("hMoves").textContent=moves;
+  document.getElementById("goalfill").style.width=Math.min(100,prog/tgt*100)+"%";
+  document.getElementById("streak").textContent = "x"+streakMult() + (streak?` (${streak}✓)`:"");
+  meterEls.forEach((m,i)=>{ m.querySelector(".fill").style.width=(meters[i]/CAP*100)+"%"; m.classList.toggle("full", meters[i]>=CAP); });
+}
+const show=id=>document.getElementById(id).classList.add("show");
+const hide=id=>document.getElementById(id).classList.remove("show");
+
+// ---------- Entrada (tocar o deslizar) ----------
+function cellAt(e){ const rect=cv.getBoundingClientRect(); const x=(e.clientX-rect.left)/rect.width*N, y=(e.clientY-rect.top)/rect.height*N;
+  return [Math.floor(y), Math.floor(x)]; }
+let down=null;
+cv.addEventListener("pointerdown", e => { if(state!=="idle") return; down={cell:cellAt(e), x:e.clientX, y:e.clientY, moved:false}; lastAction=performance.now(); hint=null; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointermove", e => {
+  if(!down||down.moved||state!=="idle") return;
+  const dx=e.clientX-down.x, dy=e.clientY-down.y, th=cv.getBoundingClientRect().width/N*0.35;
+  if(Math.hypot(dx,dy)<th) return;
+  down.moved=true; const [r,c]=down.cell;
+  const t = Math.abs(dx)>Math.abs(dy) ? [r, c+Math.sign(dx)] : [r+Math.sign(dy), c];
+  if(t[0]>=0&&t[0]<N&&t[1]>=0&&t[1]<N) trySwap([r,c], t);
+});
+cv.addEventListener("pointerup", e => {
+  if(!down) return; const d=down; down=null;
+  if(d.moved||state!=="idle") return;
+  const [r,c]=d.cell; if(r<0||r>=N||c<0||c>=N) return;
+  if(selected){ const [sr,sc]=selected;
+    if(Math.abs(sr-r)+Math.abs(sc-c)===1){ trySwap(selected,[r,c]); return; }
+    if(sr===r&&sc===c){ selected=null; return; } }
+  selected=[r,c]; beep(600,0.05,"sine",0.05);
+});
+
+// ---------- Tamaño ----------
+function resize(){
+  const wide = window.innerWidth>760;
+  const avail = Math.min(window.innerWidth-48 - (wide?270:0), window.innerHeight-(wide?150:260), 560);
+  cell = Math.max(34, Math.floor(Math.max(avail,272)/N));
+  DPR = window.devicePixelRatio||1;
+  cv.width = N*cell*DPR; cv.height = N*cell*DPR; cv.style.width = cv.style.height = N*cell+"px";
+}
+window.addEventListener("resize", resize);
+
+// ---------- Botones ----------
+document.getElementById("btnStart").onclick = () => { hide("ovStart"); beep(1,0.01,"sine",0.0001); if(state==="start"){ startLevel(); } else { state=prevState; } };
+let prevState="idle";
+document.getElementById("btnHelp").onclick = () => { if(state!=="idle") return; prevState="idle"; state="paused"; document.getElementById("btnStart").textContent="Seguir jugando"; show("ovStart"); };
+document.getElementById("btnSound").onclick = e => { soundOn=!soundOn; e.target.textContent = soundOn?"🔊":"🔇"; };
+document.addEventListener("keydown", e => {
+  if(!document.getElementById("ovQ").classList.contains("show")) return;
+  const i="1234abcd".indexOf(e.key.toLowerCase()); const bs=[...document.querySelectorAll("#qOpts .opt")];
+  if(i>=0 && bs[i%4] && !bs[i%4].disabled) bs[i%4].click();
+  else if(e.key==="Enter" && document.getElementById("qRow").style.display!=="none") document.getElementById("btnQNext").click();
+});
+
+buildUI(); resize();
+document.getElementById("bestTxt").textContent = best ? `Mejor puntaje: ${best}` : "";
+fillBoard();
+updateHUD();
+requestAnimationFrame(frame);
+// Ganchos para pruebas automáticas
+window.__game = { get state(){return state}, get board(){return board}, get score(){return score}, get moves(){return moves}, findMove, trySwap, meters, askQuestion };
+</script>
+</body>
+</html>

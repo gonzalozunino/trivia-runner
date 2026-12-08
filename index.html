@@ -26,8 +26,48 @@
       <button id="hud-mute" class="hud__button" aria-label="Sonido">🔊</button>
     </header>
 
+    <!-- CATALOG: SUBJECTS -->
+    <section id="subjects" class="screen screen--catalog" hidden>
+      <div class="card catalog-card">
+        <div class="catalog-card__top">
+          <h1 id="subjects-title" class="title catalog-card__title"></h1>
+          <p class="lead">Elige una asignatura</p>
+        </div>
+        <div id="subjects-list" class="subjects"></div>
+      </div>
+    </section>
+
+    <!-- CATALOG: TOPICS OF ONE SUBJECT -->
+    <section id="topics" class="screen screen--catalog" hidden>
+      <div class="card catalog-card">
+        <div class="catalog-card__top">
+          <div>
+            <h2 id="topics-title"></h2>
+            <p class="lead">Elige un tema</p>
+          </div>
+          <button id="topics-back" class="btn btn--secondary">Asignaturas</button>
+        </div>
+        <div id="topics-list" class="catalog-list"></div>
+        <p id="topics-empty" class="catalog-list__empty" hidden>Todavía no hay temas de esta asignatura. ¡Muy pronto!</p>
+      </div>
+    </section>
+
+    <!-- CATALOG: GAMES OF ONE TOPIC -->
+    <section id="games" class="screen screen--catalog" hidden>
+      <div class="card catalog-card">
+        <div class="catalog-card__top">
+          <div>
+            <h2 id="games-title"></h2>
+            <p class="lead">Elige un juego</p>
+          </div>
+          <button id="games-back" class="btn btn--secondary">Temas</button>
+        </div>
+        <div id="games-list" class="catalog-games"></div>
+      </div>
+    </section>
+
     <!-- MENU -->
-    <section id="menu" class="screen">
+    <section id="menu" class="screen" hidden>
       <div class="card menu-card">
         <div id="menu-mascot" class="mascot mascot--large mascot--bouncing"></div>
         <div class="stack">
@@ -44,6 +84,7 @@
             <button id="menu-play" class="btn btn--primary">▶ Jugar</button>
             <button id="menu-records" class="btn btn--secondary">🏆 Récords</button>
             <button id="menu-help" class="btn btn--secondary">❓ Cómo jugar</button>
+            <button id="menu-catalog" class="btn btn--secondary" hidden>🎮 Otros juegos</button>
           </div>
         </div>
       </div>

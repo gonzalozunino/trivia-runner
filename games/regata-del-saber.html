@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<!-- Regata del Saber: juego del catálogo de Trivia Runner. Las preguntas no van acá: las pone games/shared/bridge.js
+     (lo agregan "npm run dev" y "npm run build") según el tema elegido. Ver games/README.md. -->
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regata del Saber · Trivia por equipos</title>
+<style>
+:root{
+  --sky1:#bfe9ff; --sky2:#e9f8ff; --water1:#2f8fcf; --water2:#1d6aa6;
+  --ink:#16324f; --card:#ffffff; --muted:#5b7390;
+  --ok:#22a861; --bad:#e04848; --gold:#f5b700;
+  --r:18px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;color:var(--ink);background:linear-gradient(var(--sky1),var(--sky2));overflow:hidden}
+button{font:inherit;cursor:pointer;border:none;border-radius:12px}
+.screen{position:absolute;inset:0;display:none;flex-direction:column}
+.screen.on{display:flex}
+h1,h2,h3{margin:0}
+.btn{background:var(--ink);color:#fff;padding:.7em 1.4em;font-size:1.15rem;font-weight:700;box-shadow:0 4px 0 #0a1a2b;transition:transform .08s}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #0a1a2b}
+.btn.alt{background:#fff;color:var(--ink);box-shadow:0 4px 0 #9bb3c9}
+.btn.big{font-size:1.5rem;padding:.8em 2em}
+.hint{color:var(--muted);font-size:.95rem}
+kbd{background:#fff;border:1px solid #9bb3c9;border-bottom-width:3px;border-radius:6px;padding:0 .4em;font-family:inherit;font-weight:700}
+
+/* ---------- SETUP ---------- */
+#setup{align-items:center;overflow:auto;padding:2vh 2vw}
+.logo{display:flex;align-items:center;gap:1rem;margin:1vh 0 2vh}
+.logo h1{font-size:clamp(2rem,4.5vw,3.6rem);letter-spacing:.02em;color:var(--ink);text-shadow:0 3px 0 #fff}
+.logo small{display:block;font-size:1.1rem;color:var(--muted);font-weight:400;text-shadow:none}
+.setup-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:1.4rem;width:min(1150px,100%)}
+.panel{background:var(--card);border-radius:var(--r);padding:1.2rem 1.4rem;box-shadow:0 6px 24px #16324f22}
+.panel h2{font-size:1.25rem;margin-bottom:.8rem}
+.team-row{display:flex;align-items:center;gap:.6rem;margin:.45rem 0}
+.team-row input{flex:1;font:inherit;font-size:1.1rem;padding:.45em .7em;border:2px solid #d4e1ee;border-radius:10px}
+.swatch{width:34px;height:34px;border-radius:50%;flex:none;border:3px solid #fff;box-shadow:0 0 0 2px #d4e1ee}
+.count-pick{display:flex;gap:.5rem;margin-bottom:.6rem}
+.chip{background:#eef4fa;color:var(--ink);padding:.45em .9em;font-weight:700;border:2px solid transparent}
+.chip.sel{background:#dff1ff;border-color:var(--water1)}
+.materias{display:flex;flex-wrap:wrap;gap:.4rem}
+.materias .chip{font-size:.85rem;font-weight:600}
+.round-list{display:flex;flex-direction:column;gap:.5rem}
+.round-item{display:flex;align-items:center;gap:.6rem;background:#f4f8fc;border-radius:12px;padding:.5rem .7rem}
+.round-item .ico{font-size:1.6rem}
+.round-item b{display:block}
+.round-item .hint{font-size:.85rem}
+.round-item .qty{margin-left:auto;display:flex;align-items:center;gap:.3rem}
+.qty button{width:30px;height:30px;background:#fff;box-shadow:0 2px 0 #9bb3c9;font-weight:800}
+.qty span{min-width:1.6em;text-align:center;font-weight:800}
+.setup-foot{display:flex;gap:1rem;align-items:center;justify-content:center;margin:2vh 0 1vh}
+
+/* ---------- GAME ---------- */
+#game{padding:1.2vh 1.6vw 0}
+.topbar{display:flex;align-items:center;gap:1rem;min-height:9vh}
+.round-tag{background:var(--ink);color:#fff;border-radius:999px;padding:.35em 1em;font-weight:800;font-size:clamp(1rem,1.6vw,1.4rem)}
+.meta{font-size:clamp(.95rem,1.4vw,1.25rem);color:var(--muted);font-weight:700}
+.subject{background:#fff;border-radius:999px;padding:.3em .9em;font-weight:700;font-size:clamp(.9rem,1.3vw,1.15rem)}
+.stars{color:var(--gold);letter-spacing:.1em}
+.spacer{flex:1}
+.timer{position:relative;width:8vh;height:8vh;min-width:56px;min-height:56px}
+.timer svg{width:100%;height:100%;transform:rotate(-90deg)}
+.timer .num{position:absolute;inset:0;display:grid;place-items:center;font-weight:900;font-size:clamp(1.1rem,2.6vh,1.8rem)}
+.tool{background:#ffffffcc;width:44px;height:44px;font-size:1.3rem}
+
+.stage{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:0;padding:1vh 0}
+.qcard{background:var(--card);border-radius:24px;box-shadow:0 10px 30px #16324f2a;padding:2.4vh 2.4vw;width:min(1400px,100%)}
+.qtext{font-size:clamp(1.4rem,3.3vw,2.7rem);font-weight:800;line-height:1.2;text-align:center;margin-bottom:2.2vh}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:1.4vh 1.2vw}
+.opt{display:flex;align-items:center;gap:.8rem;background:#f1f6fb;border-radius:16px;padding:1.3vh 1vw;font-size:clamp(1.1rem,2.3vw,1.9rem);font-weight:700;text-align:left;border:3px solid transparent;transition:background .3s,opacity .3s,transform .3s}
+.opt .let{flex:none;width:2.1em;height:2.1em;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:900}
+.opt[data-i="0"] .let{background:#e2643c}.opt[data-i="1"] .let{background:#2b9bd6}.opt[data-i="2"] .let{background:#8a5cd1}.opt[data-i="3"] .let{background:#1fa37a}
+.opt.right{background:#d9f7e6;border-color:var(--ok);transform:scale(1.02)}
+.opt.dim{opacity:.35}
+.opt.clickable:hover{border-color:#9bb3c9}
+.explain{margin-top:1.8vh;background:#fff7d6;border-radius:14px;padding:1.2vh 1.2vw;font-size:clamp(1rem,1.8vw,1.45rem);display:none}
+.explain.on{display:block}
+.prompt{margin-top:1.4vh;text-align:center;font-size:clamp(1rem,1.7vw,1.4rem);font-weight:700;color:var(--muted);min-height:1.6em}
+.actions{display:flex;gap:1rem;justify-content:center;margin-top:1.4vh}
+
+/* intro & wager & final cards */
+.bigcard{background:#fff;border-radius:28px;box-shadow:0 10px 30px #16324f2a;padding:4vh 4vw;text-align:center;max-width:1100px}
+.bigcard .ico{font-size:clamp(3rem,8vh,6rem)}
+.bigcard h2{font-size:clamp(2rem,4.5vw,3.6rem);margin:.5vh 0 1.5vh}
+.bigcard p{font-size:clamp(1.1rem,2vw,1.6rem);line-height:1.4;margin:.6em 0}
+.wagers{display:flex;gap:1.2vw;justify-content:center;flex-wrap:wrap;margin:2vh 0}
+.wager{border-radius:18px;padding:1.4vh 1.4vw;min-width:200px;color:#fff}
+.wager .nm{font-weight:800;font-size:1.3rem}
+.wager .val{font-size:2.6rem;font-weight:900;margin:.3em 0}
+.wager .row{display:flex;gap:.4rem;justify-content:center}
+.wager button{background:#ffffffdd;color:var(--ink);font-weight:800;padding:.3em .7em;font-size:1.1rem}
+
+/* ---------- RACE ---------- */
+.race{position:relative;margin:0 -1.6vw;background:linear-gradient(var(--water1),var(--water2));padding:1vh 1.6vw 1.2vh;border-top:6px solid #7fd0ff}
+.race::before{content:"";position:absolute;left:0;right:0;top:-14px;height:14px;background:radial-gradient(circle at 10px 14px,#7fd0ff 9px,transparent 10px) repeat-x;background-size:20px 14px}
+.lane{position:relative;display:flex;align-items:center;gap:.8vw;height:var(--laneH,8.5vh);border-bottom:2px dashed #ffffff33}
+.lane:last-child{border-bottom:none}
+.lane .ctrl{flex:none;width:clamp(200px,24vw,340px);display:flex;align-items:center;gap:.4vw;z-index:2}
+.lane .nm{flex:1;color:#fff;font-weight:800;font-size:clamp(.95rem,1.6vw,1.35rem);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 0 #0004}
+.lane .pts{color:#fff;font-weight:900;font-size:clamp(1rem,1.8vw,1.5rem);min-width:3.2em;text-align:right;text-shadow:0 2px 0 #0004}
+.track{position:relative;flex:1;height:100%}
+.finish{position:absolute;right:0;top:0;bottom:0;width:14px;background:repeating-conic-gradient(#fff 0 25%,#16324f 0 50%) 0 0/14px 14px;opacity:.85}
+.boat{position:absolute;top:50%;left:0;height:92%;transform:translate(-10%,-50%);transition:left 1.2s cubic-bezier(.3,1.4,.5,1)}
+.boat svg{height:100%;width:auto;display:block;animation:bob 2.4s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-6%) rotate(2deg)}}
+.answer-pad{display:flex;gap:.3vw;z-index:2}
+.answer-pad button{width:clamp(34px,3.2vw,54px);height:clamp(34px,5.5vh,54px);font-weight:900;font-size:clamp(1rem,1.6vw,1.4rem);background:#ffffffe6;color:var(--ink);box-shadow:0 3px 0 #0003}
+.answer-pad button.picked{background:var(--gold);color:#16324f;outline:3px solid #fff}
+.lane .badge{position:absolute;right:28px;top:50%;transform:translateY(-50%);font-weight:900;font-size:clamp(1rem,2vw,1.6rem);color:#fff;background:#0005;padding:.1em .6em;border-radius:999px;z-index:3;opacity:0;transition:opacity .3s}
+.lane .badge.on{opacity:1}
+.lane .badge.ok{background:var(--ok)}.lane .badge.bad{background:var(--bad)}
+.locked{color:#fff;font-weight:800;font-size:clamp(.9rem,1.4vw,1.2rem);background:#0003;padding:.25em .7em;border-radius:999px}
+.buzz{background:#fff;color:var(--ink);font-weight:900;padding:.3em .8em;box-shadow:0 3px 0 #0003}
+.lane.buzzed{background:#ffffff22;border-radius:12px}
+.lane.out{opacity:.5}
+
+/* final */
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:2vw;margin:3vh 0 2vh}
+.pod{display:flex;flex-direction:column;align-items:center;gap:.6vh}
+.pod .block{width:clamp(110px,14vw,200px);border-radius:16px 16px 0 0;color:#fff;display:grid;place-items:center;font-size:clamp(2rem,4vw,3.4rem);font-weight:900}
+.pod .nm{font-weight:800;font-size:clamp(1.1rem,2vw,1.6rem)}
+.pod .pts{font-weight:700;color:var(--muted);font-size:1.2rem}
+.confetti{position:fixed;top:-20px;width:12px;height:18px;border-radius:3px;animation:fall linear forwards;z-index:50;pointer-events:none}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+.flash{animation:flash .6s}
+@keyframes flash{0%{transform:scale(1)}40%{transform:scale(1.06)}100%{transform:scale(1)}}
+.foot-note{position:absolute;bottom:.6rem;right:1rem;font-size:.8rem;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<!-- ================= SETUP ================= -->
+<section id="setup" class="screen on">
+  <div class="logo">
+    <svg width="96" height="96" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="48" fill="#fff"/>
+      <path d="M50 14 L50 62 L22 62 Z" fill="#f5b700"/>
+      <path d="M54 22 L54 62 L76 62 Z" fill="#e2643c"/>
+      <rect x="49" y="12" width="4" height="54" fill="#16324f"/>
+      <path d="M16 66 H84 L74 80 H26 Z" fill="#2b9bd6"/>
+      <path d="M8 86 Q20 80 32 86 T56 86 T80 86 T104 86" stroke="#2f8fcf" stroke-width="5" fill="none"/>
+    </svg>
+    <h1>Regata del Saber<small>Trivia por equipos para el aula · 6.º grado</small></h1>
+  </div>
+
+  <div class="setup-grid">
+    <div class="panel">
+      <h2>1 · Equipos</h2>
+      <div class="count-pick" id="teamCount"></div>
+      <div id="teamRows"></div>
+      <p class="hint">Cada equipo tiene un barco. Cuantos más puntos, más avanza hacia la meta.</p>
+      <h2 style="margin-top:1rem">2 · Tiempo por pregunta</h2>
+      <div class="count-pick" id="timePick"></div>
+    </div>
+    <div class="panel">
+      <h2>3 · Rondas</h2>
+      <div class="round-list" id="roundList"></div>
+      <h2 style="margin-top:1rem">4 · Materias</h2>
+      <div class="materias" id="materias"></div>
+      <p class="hint" id="poolInfo"></p>
+    </div>
+  </div>
+  <div class="setup-foot">
+    <button class="btn big" id="startBtn">⛵ ¡Zarpar!</button>
+    <button class="btn alt" id="howBtn">Cómo se juega</button>
+  </div>
+</section>
+
+<!-- ================= GAME ================= -->
+<section id="game" class="screen">
+  <div class="topbar">
+    <span class="round-tag" id="roundTag"></span>
+    <span class="meta" id="qCounter"></span>
+    <span class="subject" id="subjectTag"></span>
+    <span class="spacer"></span>
+    <div class="timer" id="timer">
+      <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#fff" stroke="#e3ecf5" stroke-width="5"/><circle id="timerArc" cx="20" cy="20" r="17" fill="none" stroke="#22a861" stroke-width="5" stroke-linecap="round" stroke-dasharray="106.8" stroke-dashoffset="0"/></svg>
+      <div class="num" id="timerNum"></div>
+    </div>
+    <button class="tool" id="soundBtn" title="Sonido">🔊</button>
+    <button class="tool" id="fsBtn" title="Pantalla completa">⛶</button>
+    <button class="tool" id="quitBtn" title="Salir al menú">✕</button>
+  </div>
+  <div class="stage" id="stage"></div>
+  <div class="race" id="race"></div>
+</section>
+
+<script>
+const BANK = { preguntas: TR.preguntas() };
+const QUESTIONS = BANK.preguntas;
+const MAT_URL = TR.materias([...new Set(QUESTIONS.map(q=>q.materia))]);
+
+/* ---------- configuration ---------- */
+const TEAM_PRESETS = [
+  {name:"Delfines",  color:"#e2643c", key:"q"},
+  {name:"Gaviotas",  color:"#2b9bd6", key:"p"},
+  {name:"Pingüinos", color:"#8a5cd1", key:"z"},
+  {name:"Tortugas",  color:"#1fa37a", key:"m"},
+];
+const ROUND_TYPES = {
+  todos:    {ico:"🧭", name:"Todos a bordo", desc:"Todos los equipos responden cada pregunta. Fácil 100 · media 200 · difícil 300 puntos."},
+  rapida:   {ico:"⚡", name:"Viento rápido", desc:"El primer equipo que toca su botón responde. Acierto +200, error −50 y los demás pueden robar."},
+  apuesta:  {ico:"🎲", name:"Gran apuesta", desc:"Cada equipo apuesta puntos antes de ver la pregunta. Si acierta los gana, si falla los pierde."},
+};
+const LETTERS = ["A","B","C","D"];
+const cfg = {
+  teams: 3,
+  names: TEAM_PRESETS.map(t=>t.name),
+  time: 30,
+  rounds: [{type:"todos",n:5},{type:"rapida",n:4},{type:"apuesta",n:1}],
+  materias: new Set(MAT_URL || [...new Set(QUESTIONS.map(q=>q.materia))]),
+};
+// Si el tema elegido tiene pocas preguntas, achicar las rondas para que alcancen
+{
+  const pool = QUESTIONS.filter(q=>cfg.materias.has(q.materia)).length;
+  while (cfg.rounds.reduce((s,r)=>s+r.n,0) > pool) { const r = cfg.rounds.reduce((a,b)=>b.n>a.n?b:a); r.n--; }
+}
+
+/* ---------- tiny sound engine ---------- */
+let soundOn = true, actx = null;
+function tone(freq, dur=.15, type="sine", when=0, vol=.18){
+  if(!soundOn) return;
+  try{
+    actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+    const t = actx.currentTime + when, o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t+dur);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t+dur);
+  }catch(e){}
+}
+const sfx = {
+  good(){[523,659,784,1047].forEach((f,i)=>tone(f,.18,"triangle",i*.09))},
+  bad(){tone(220,.3,"sawtooth",0,.12);tone(165,.4,"sawtooth",.15,.12)},
+  tick(){tone(880,.05,"square",0,.05)},
+  buzz(){tone(330,.12,"square",0,.15);tone(495,.18,"square",.08,.15)},
+  pick(){tone(660,.06,"triangle",0,.1)},
+  fanfare(){[392,523,659,784,659,784,1047].forEach((f,i)=>tone(f,.25,"triangle",i*.14,.2))},
+};
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const el = (tag, attrs={}, html="") => { const e=document.createElement(tag); for(const k in attrs){ if(k==="class") e.className=attrs[k]; else if(k.startsWith("on")) e.addEventListener(k.slice(2),attrs[k]); else e.setAttribute(k,attrs[k]); } if(html) e.innerHTML=html; return e; };
+const shuffle = a => { a=[...a]; for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
+const esc = s => String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- SETUP UI ---------- */
+function renderSetup(){
+  const tc = $("#teamCount"); tc.innerHTML="";
+  [2,3,4].forEach(n=>tc.append(el("button",{class:"chip"+(cfg.teams===n?" sel":""),onclick:()=>{cfg.teams=n;renderSetup();}},`${n} equipos`)));
+  const rows = $("#teamRows"); rows.innerHTML="";
+  for(let i=0;i<cfg.teams;i++){
+    const r = el("div",{class:"team-row"});
+    r.append(el("span",{class:"swatch",style:`background:${TEAM_PRESETS[i].color}`}));
+    const inp = el("input",{value:cfg.names[i],maxlength:"18","aria-label":`Nombre del equipo ${i+1}`});
+    inp.addEventListener("input",()=>cfg.names[i]=inp.value);
+    r.append(inp);
+    r.append(el("span",{class:"hint"},`botón <kbd>${TEAM_PRESETS[i].key.toUpperCase()}</kbd>`));
+    rows.append(r);
+  }
+  const tp = $("#timePick"); tp.innerHTML="";
+  [[20,"20 s"],[30,"30 s"],[45,"45 s"],[0,"Sin límite"]].forEach(([v,l])=>tp.append(el("button",{class:"chip"+(cfg.time===v?" sel":""),onclick:()=>{cfg.time=v;renderSetup();}},l)));
+  const rl = $("#roundList"); rl.innerHTML="";
+  cfg.rounds.forEach((r,i)=>{
+    const t = ROUND_TYPES[r.type];
+    const it = el("div",{class:"round-item"});
+    it.innerHTML = `<span class="ico">${t.ico}</span><div><b>Ronda ${i+1}: ${t.name}</b><span class="hint">${t.desc}</span></div>`;
+    const q = el("div",{class:"qty"});
+    q.append(el("button",{onclick:()=>{r.n=Math.max(0,r.n-1);renderSetup();},"aria-label":"menos"},"−"));
+    q.append(el("span",{},r.n));
+    q.append(el("button",{onclick:()=>{r.n=Math.min(12,r.n+1);renderSetup();},"aria-label":"más"},"+"));
+    it.append(q); rl.append(it);
+  });
+  const mt = $("#materias"); mt.innerHTML="";
+  [...new Set(QUESTIONS.map(q=>q.materia))].forEach(m=>{
+    mt.append(el("button",{class:"chip"+(cfg.materias.has(m)?" sel":""),onclick:()=>{cfg.materias.has(m)?cfg.materias.delete(m):cfg.materias.add(m);renderSetup();}},esc(m.replace("Educación Artística: ",""))));
+  });
+  const pool = QUESTIONS.filter(q=>cfg.materias.has(q.materia)).length;
+  const need = cfg.rounds.reduce((s,r)=>s+r.n,0);
+  $("#poolInfo").textContent = `${pool} preguntas disponibles · la partida usa ${need}.` + (pool<need?" Elegí más materias o menos preguntas.":"");
+  $("#startBtn").disabled = pool<need || need===0;
+  $("#startBtn").style.opacity = $("#startBtn").disabled?.5:1;
+}
+$("#startBtn").onclick = startGame;
+$("#howBtn").onclick = ()=>{ showHow(); };
+
+/* ---------- GAME STATE ---------- */
+let G = null, timerId = null;
+
+function pickQuestions(){
+  let pool = shuffle(QUESTIONS.filter(q=>cfg.materias.has(q.materia)));
+  const used = new Set(), out = [];
+  const take = (pred)=>{ let q = pool.find(q=>!used.has(q.id)&&pred(q)) || pool.find(q=>!used.has(q.id)); used.add(q.id); return q; };
+  cfg.rounds.forEach(r=>{
+    const qs=[];
+    for(let i=0;i<r.n;i++){
+      if(r.type==="rapida") qs.push(take(q=>q.dificultad===1));
+      else if(r.type==="apuesta") qs.push(take(q=>q.dificultad>=2));
+      else qs.push(take(q=>q.dificultad<=2));
+    }
+    // ordenar de más fácil a más difícil dentro de la ronda
+    qs.sort((a,b)=>a.dificultad-b.dificultad);
+    out.push(qs.map(prepQ));
+  });
+  return out;
+}
+function prepQ(q){
+  const order = shuffle([0,1,2,3]);
+  return {...q, opts: order.map(i=>q.opciones[i]), right: order.indexOf(q.correcta)};
+}
+
+function startGame(){
+  const rounds = cfg.rounds.filter(r=>r.n>0);
+  cfg.roundsActive = rounds;
+  G = {
+    teams: Array.from({length:cfg.teams},(_,i)=>({name:(cfg.names[i]||TEAM_PRESETS[i].name).trim()||TEAM_PRESETS[i].name, color:TEAM_PRESETS[i].color, key:TEAM_PRESETS[i].key, score:0, correct:0})),
+    rounds, qs: (()=>{ const saved=cfg.rounds; cfg.rounds=rounds; const r=pickQuestions(); cfg.rounds=saved; return r; })(),
+    r:0, q:-1, phase:"intro",
+  };
+  $("#setup").classList.remove("on"); $("#game").classList.add("on");
+  renderRace(); roundIntro();
+}
+
+/* ---------- RACE (bottom lanes) ---------- */
+function boatSVG(color){
+  return `<svg viewBox="0 0 120 90" aria-hidden="true">
+    <rect x="58" y="6" width="4" height="58" fill="#4a3a2a"/>
+    <path d="M57 8 L57 58 L18 58 Z" fill="#fff" stroke="#16324f" stroke-width="2"/>
+    <path d="M63 14 L63 58 L96 58 Z" fill="${color}" stroke="#16324f" stroke-width="2"/>
+    <path d="M62 6 L80 10 L62 14 Z" fill="${color}"/>
+    <path d="M8 62 H112 L98 82 H22 Z" fill="${color}" stroke="#16324f" stroke-width="2.5"/>
+    <rect x="22" y="66" width="76" height="4" fill="#ffffff88"/>
+    <circle cx="40" cy="74" r="3" fill="#fff"/><circle cx="60" cy="74" r="3" fill="#fff"/><circle cx="80" cy="74" r="3" fill="#fff"/>
+    <path d="M0 86 Q15 80 30 86 T60 86 T90 86 T120 86" stroke="#ffffffaa" stroke-width="3" fill="none"/>
+  </svg>`;
+}
+function renderRace(){
+  const race = $("#race"); race.innerHTML="";
+  race.style.setProperty("--laneH", ({2:"11vh",3:"9vh",4:"7.6vh"})[G.teams.length]);
+  G.teams.forEach((t,i)=>{
+    const lane = el("div",{class:"lane",id:`lane${i}`});
+    const ctrl = el("div",{class:"ctrl"});
+    ctrl.innerHTML = `<span class="nm">${esc(t.name)}</span><span class="pts" id="pts${i}">${t.score}</span>`;
+    const pad = el("div",{class:"answer-pad",id:`pad${i}`});
+    const track = el("div",{class:"track"});
+    track.innerHTML = `<div class="finish"></div><div class="boat" id="boat${i}">${boatSVG(t.color)}</div><span class="badge" id="badge${i}"></span>`;
+    lane.append(ctrl, pad, track);
+    race.append(lane);
+  });
+  updateBoats();
+}
+function maxPossible(){
+  // puntos máximos que puede sumar un equipo en toda la partida (aprox.)
+  return G.qs.reduce((s,qs,ri)=>s+qs.reduce((a,q)=>a+({todos:100*q.dificultad,rapida:200,apuesta:300})[G.rounds[ri].type],0),0);
+}
+function updateBoats(){
+  const goal = Math.max(maxPossible()*0.75, ...G.teams.map(t=>t.score*1.05), 300);
+  G.teams.forEach((t,i)=>{
+    const pct = Math.min(t.score/goal,1)*88;
+    $(`#boat${i}`).style.left = pct+"%";
+    $(`#pts${i}`).textContent = t.score;
+  });
+}
+function badge(i, text, kind){
+  const b=$(`#badge${i}`); b.textContent=text; b.className=`badge on ${kind||""}`;
+}
+function clearBadges(){ G.teams.forEach((_,i)=>{ $(`#badge${i}`).className="badge"; $(`#lane${i}`).classList.remove("buzzed","out"); }); }
+function setPads(fn){ G.teams.forEach((t,i)=>{ const p=$(`#pad${i}`); p.innerHTML=""; if(fn) fn(p,i,t); }); }
+
+/* ---------- TIMER ---------- */
+function startTimer(sec, onEnd){
+  stopTimer();
+  const arc=$("#timerArc"), num=$("#timerNum"), box=$("#timer");
+  if(!sec){ box.style.visibility="hidden"; return; }
+  box.style.visibility="visible";
+  const t0=performance.now(); let lastS=sec;
+  const C=106.8;
+  const step=()=>{
+    const left=Math.max(0,sec-(performance.now()-t0)/1000);
+    const s=Math.ceil(left);
+    num.textContent=s;
+    arc.style.strokeDashoffset = C*(1-left/sec);
+    arc.style.stroke = left>sec*.5?"#22a861":left>sec*.2?"#f5b700":"#e04848";
+    if(s!==lastS){ lastS=s; if(s<=5&&s>0) sfx.tick(); }
+    if(left<=0){ stopTimer(); onEnd&&onEnd(); return; }
+    timerId=requestAnimationFrame(step);
+  };
+  timerId=requestAnimationFrame(step);
+}
+function stopTimer(){ if(timerId) cancelAnimationFrame(timerId); timerId=null; }
+function hideTimer(){ stopTimer(); $("#timer").style.visibility="hidden"; }
+
+/* ---------- FLOW ---------- */
+function setTop(){
+  const rt = ROUND_TYPES[G.rounds[G.r].type];
+  $("#roundTag").textContent = `${rt.ico} Ronda ${G.r+1}: ${rt.name}`;
+  const qs=G.qs[G.r];
+  $("#qCounter").textContent = G.q>=0 ? `Pregunta ${G.q+1} de ${qs.length}` : "";
+  const q = qs[G.q];
+  $("#subjectTag").style.display = q?"":"none";
+  if(q) $("#subjectTag").innerHTML = `${esc(q.materia)} <span class="stars">${"★".repeat(q.dificultad)}${"☆".repeat(3-q.dificultad)}</span>`;
+}
+
+function roundIntro(){
+  G.phase="intro"; G.q=-1; hideTimer(); clearBadges(); setPads(null); setTop();
+  const type=G.rounds[G.r].type, rt=ROUND_TYPES[type];
+  let extra="";
+  if(type==="rapida") extra = `<p>Cada equipo tiene una tecla: ${G.teams.map(t=>`<b style="color:${t.color}">${esc(t.name)}</b> <kbd>${t.key.toUpperCase()}</kbd>`).join(" · ")}<br>(o tocá el botón ⚡ de su carril).</p>`;
+  if(type==="todos") extra = `<p>Cada equipo elige su respuesta en secreto (con tarjetas, levantando la mano o diciéndosela al docente) y se marca en su carril. Nadie ve la letra hasta el final.</p>`;
+  if(type==="apuesta") extra = `<p>Primero ven la materia y la dificultad. Después cada equipo decide cuántos puntos arriesga.</p>`;
+  const stage=$("#stage"); stage.innerHTML="";
+  const c=el("div",{class:"bigcard flash"});
+  c.innerHTML=`<div class="ico">${rt.ico}</div><h2>Ronda ${G.r+1}: ${rt.name}</h2><p>${rt.desc}</p>${extra}`;
+  const a=el("div",{class:"actions"}); a.append(el("button",{class:"btn big",onclick:nextQuestion},"Empezar ronda ▶"));
+  c.append(a); stage.append(c);
+}
+
+function nextQuestion(){
+  G.q++;
+  if(G.q>=G.qs[G.r].length){
+    G.r++;
+    if(G.r>=G.rounds.length) return finale();
+    return standings(true);
+  }
+  const type=G.rounds[G.r].type;
+  clearBadges(); setTop();
+  if(type==="todos") askAll();
+  else if(type==="rapida") askFast();
+  else askWager();
+}
+
+function questionCard(q, {clickable=false, onPick=null}={}){
+  const stage=$("#stage"); stage.innerHTML="";
+  const card=el("div",{class:"qcard"});
+  card.append(el("div",{class:"qtext"},esc(q.pregunta)));
+  const opts=el("div",{class:"opts"});
+  q.opts.forEach((o,i)=>{
+    const b=el(clickable?"button":"div",{class:"opt"+(clickable?" clickable":""),"data-i":i});
+    b.innerHTML=`<span class="let">${LETTERS[i]}</span><span>${esc(o)}</span>`;
+    if(clickable&&onPick) b.addEventListener("click",()=>onPick(i));
+    opts.append(b);
+  });
+  card.append(opts);
+  card.append(el("div",{class:"explain",id:"explain"}));
+  card.append(el("div",{class:"prompt",id:"prompt"}));
+  card.append(el("div",{class:"actions",id:"actions"}));
+  stage.append(card);
+  return card;
+}
+function revealCard(q){
+  document.querySelectorAll(".opt").forEach((b,i)=>{ b.classList.toggle("right",i===q.right); b.classList.toggle("dim",i!==q.right); if(b.tagName==="BUTTON") b.disabled=true; });
+  const ex=$("#explain"); ex.innerHTML=`💡 <b>${esc(q.opts[q.right])}</b>. ${esc(q.explicacion)}`; ex.classList.add("on");
+}
+function setActions(buttons){ const a=$("#actions"); a.innerHTML=""; buttons.forEach(b=>a.append(b)); }
+function nextBtn(label){ const last = G.q+1>=G.qs[G.r].length; return el("button",{class:"btn big",onclick:nextQuestion}, label || (last?"Ver posiciones ▶":"Siguiente pregunta ▶")); }
+
+/* --- Ronda 1: todos responden --- */
+function askAll(){
+  const q=G.qs[G.r][G.q]; G.phase="answer";
+  G.picks = G.teams.map(()=>null);
+  questionCard(q);
+  const update=()=>{
+    const n=G.picks.filter(p=>p!==null).length;
+    $("#prompt").textContent = n<G.teams.length ? `Respondieron ${n} de ${G.teams.length} equipos` : "¡Todos respondieron!";
+  };
+  setPads((p,i)=>{
+    LETTERS.forEach((L,k)=>{
+      const b=el("button",{"aria-label":`${G.teams[i].name}: opción ${L}`,onclick:()=>{
+        if(G.phase!=="answer") return;
+        G.picks[i]=k; sfx.pick();
+        p.querySelectorAll("button").forEach(x=>x.classList.remove("picked"));
+        b.classList.add("picked");
+        badge(i,"✔ listo"); update();
+        // ocultar la letra elegida tras un instante para que otros no copien
+        setTimeout(()=>{ if(G.phase==="answer") b.classList.remove("picked"); },700);
+      }},L);
+      p.append(b);
+    });
+  });
+  update();
+  setActions([el("button",{class:"btn",onclick:()=>revealAll()},"Mostrar respuesta")]);
+  startTimer(cfg.time, revealAll);
+}
+function revealAll(){
+  if(G.phase!=="answer") return;
+  G.phase="reveal"; stopTimer();
+  const q=G.qs[G.r][G.q], pts=100*q.dificultad;
+  revealCard(q);
+  let any=false;
+  G.teams.forEach((t,i)=>{
+    const p=G.picks[i];
+    const pad=$(`#pad${i}`); pad.querySelectorAll("button").forEach((b,k)=>{ b.disabled=true; b.classList.toggle("picked",k===p); });
+    if(p===q.right){ t.score+=pts; t.correct++; any=true; badge(i,`+${pts}`,"ok"); }
+    else if(p===null) badge(i,"sin respuesta","bad");
+    else badge(i,`✗ eligió ${LETTERS[p]}`,"bad");
+  });
+  any?sfx.good():sfx.bad();
+  $("#prompt").textContent="";
+  updateBoats();
+  setActions([nextBtn()]);
+}
+
+/* --- Ronda 2: el más rápido --- */
+function askFast(){
+  const q=G.qs[G.r][G.q]; G.phase="buzz"; G.out=new Set(); G.buzzer=null;
+  questionCard(q,{clickable:true,onPick:(k)=>fastAnswer(k)});
+  setPads((p,i)=>{ p.append(el("button",{class:"buzz",style:"width:auto",onclick:()=>buzz(i)},`⚡ ${G.teams[i].key.toUpperCase()}`)); });
+  $("#prompt").innerHTML="¡Toquen su tecla para responder primero!";
+  setActions([el("button",{class:"btn alt",onclick:()=>fastReveal(null)},"Nadie sabe · mostrar")]);
+  startTimer(cfg.time, ()=>fastReveal(null));
+}
+function buzz(i){
+  if(G.phase!=="buzz"||G.out.has(i)) return;
+  G.phase="buzzed"; G.buzzer=i; sfx.buzz(); stopTimer();
+  $(`#lane${i}`).classList.add("buzzed");
+  badge(i,"¡Responde!");
+  const t=G.teams[i];
+  $("#prompt").innerHTML=`<span style="color:${t.color}">${esc(t.name)}</span> responde. Docente: tocá la opción que dijeron.`;
+  startTimer(cfg.time?Math.min(10,cfg.time):0, ()=>fastAnswer(-1));
+}
+function fastAnswer(k){
+  if(G.phase!=="buzzed") return;
+  const q=G.qs[G.r][G.q], i=G.buzzer, t=G.teams[i];
+  stopTimer();
+  if(k===q.right){
+    t.score+=200; t.correct++; badge(i,"+200","ok"); sfx.good();
+    return fastReveal(i);
+  }
+  t.score=Math.max(0,t.score-50); badge(i, k>=0?`✗ ${LETTERS[k]} · −50`:"tiempo · −50","bad"); sfx.bad(); updateBoats();
+  if(k>=0) document.querySelector(`.opt[data-i="${k}"]`).classList.add("dim");
+  G.out.add(i); $(`#lane${i}`).classList.remove("buzzed"); $(`#lane${i}`).classList.add("out");
+  if(G.out.size>=G.teams.length) return fastReveal(null);
+  G.phase="buzz"; G.buzzer=null;
+  $("#prompt").innerHTML="¡Rebote! Los otros equipos pueden robar la pregunta.";
+  startTimer(cfg.time?Math.min(15,cfg.time):0, ()=>fastReveal(null));
+}
+function fastReveal(winner){
+  if(G.phase==="reveal") return;
+  G.phase="reveal"; stopTimer();
+  const q=G.qs[G.r][G.q];
+  revealCard(q);
+  if(winner===null) { $("#prompt").textContent="Esta vez nadie sumó puntos."; }
+  else { const t=G.teams[winner]; $("#prompt").innerHTML=`¡Punto para <span style="color:${t.color}">${esc(t.name)}</span>!`; }
+  setPads(null); updateBoats();
+  setActions([nextBtn()]);
+}
+
+/* --- Ronda 3: apuesta --- */
+function askWager(){
+  const q=G.qs[G.r][G.q]; G.phase="wager"; hideTimer();
+  G.wagers=G.teams.map(t=>Math.min(100,Math.max(t.score,100)));
+  const maxW = t=>Math.max(t.score,100);
+  const stage=$("#stage"); stage.innerHTML="";
+  const c=el("div",{class:"bigcard"});
+  c.innerHTML=`<div class="ico">🎲</div><h2 style="font-size:clamp(1.6rem,3.4vw,2.6rem)">Próxima pregunta: ${esc(q.materia)}</h2><p>Dificultad <span class="stars">${"★".repeat(q.dificultad)}${"☆".repeat(3-q.dificultad)}</span> · cada equipo puede arriesgar hasta todos sus puntos (mínimo 100).</p>`;
+  const w=el("div",{class:"wagers"});
+  G.teams.forEach((t,i)=>{
+    const box=el("div",{class:"wager",style:`background:${t.color}`});
+    box.innerHTML=`<div class="nm">${esc(t.name)}</div><div class="val" id="wv${i}">${G.wagers[i]}</div>`;
+    const row=el("div",{class:"row"});
+    [[-50,"−50"],[50,"+50"],["all","¡Todo!"]].forEach(([d,l])=>row.append(el("button",{onclick:()=>{
+      G.wagers[i] = d==="all"?maxW(t):Math.min(maxW(t),Math.max(0,G.wagers[i]+d)); sfx.pick(); $(`#wv${i}`).textContent=G.wagers[i];
+    }},l)));
+    box.append(row); w.append(box);
+  });
+  c.append(w);
+  const a=el("div",{class:"actions"}); a.append(el("button",{class:"btn big",onclick:()=>askWagerQ()},"Ver la pregunta ▶"));
+  c.append(a); stage.append(c);
+}
+function askWagerQ(){
+  // misma mecánica que "todos", con puntos = apuesta
+  const q=G.qs[G.r][G.q]; G.phase="answer"; G.picks=G.teams.map(()=>null);
+  questionCard(q);
+  G.teams.forEach((t,i)=>badge(i,`apuesta ${G.wagers[i]}`));
+  const update=()=>{ const n=G.picks.filter(p=>p!==null).length; $("#prompt").textContent = `Respondieron ${n} de ${G.teams.length} equipos`; };
+  setPads((p,i)=>{
+    LETTERS.forEach((L,k)=>{
+      const b=el("button",{onclick:()=>{
+        if(G.phase!=="answer") return;
+        G.picks[i]=k; sfx.pick(); badge(i,"✔ listo"); update();
+        b.classList.add("picked"); setTimeout(()=>b.classList.remove("picked"),700);
+      }},L); p.append(b);
+    });
+  });
+  update();
+  setActions([el("button",{class:"btn",onclick:()=>revealWager()},"Mostrar respuesta")]);
+  startTimer(cfg.time?cfg.time+15:0, revealWager);
+}
+function revealWager(){
+  if(G.phase!=="answer") return;
+  G.phase="reveal"; stopTimer();
+  const q=G.qs[G.r][G.q]; revealCard(q);
+  let any=false;
+  G.teams.forEach((t,i)=>{
+    const p=G.picks[i], w=G.wagers[i];
+    $(`#pad${i}`).querySelectorAll("button").forEach((b,k)=>{ b.disabled=true; b.classList.toggle("picked",k===p); });
+    if(p===q.right){ t.score+=w; t.correct++; any=true; badge(i,`+${w}`,"ok"); }
+    else { t.score=Math.max(0,t.score-w); badge(i,`−${w}`,"bad"); }
+  });
+  any?sfx.good():sfx.bad(); $("#prompt").textContent=""; updateBoats();
+  setActions([nextBtn()]);
+}
+
+/* --- posiciones entre rondas --- */
+function standings(){
+  G.phase="standings"; hideTimer(); clearBadges(); setPads(null);
+  $("#qCounter").textContent=""; $("#subjectTag").style.display="none";
+  $("#roundTag").textContent="🏁 Posiciones";
+  const sorted=[...G.teams].sort((a,b)=>b.score-a.score);
+  const stage=$("#stage"); stage.innerHTML="";
+  const c=el("div",{class:"bigcard flash"});
+  c.innerHTML=`<div class="ico">🏁</div><h2>Así va la regata</h2>`+
+    sorted.map((t,k)=>`<p><b style="color:${t.color}">${k+1}.º ${esc(t.name)}</b> · ${t.score} puntos · ${t.correct} ${t.correct===1?'acierto':'aciertos'}</p>`).join("")+
+    `<p class="hint">Sigue: Ronda ${G.r+1}, ${ROUND_TYPES[G.rounds[G.r].type].name}</p>`;
+  const a=el("div",{class:"actions"}); a.append(el("button",{class:"btn big",onclick:roundIntro},"Continuar ▶")); c.append(a);
+  stage.append(c); updateBoats();
+}
+
+/* --- final --- */
+function finale(){
+  G.phase="final"; hideTimer(); clearBadges(); setPads(null);
+  $("#qCounter").textContent=""; $("#subjectTag").style.display="none";
+  $("#roundTag").textContent="🏆 ¡Llegada!";
+  const best=Math.max(...G.teams.map(x=>x.score));
+  G.teams.forEach((t,i)=>{ if(t.score===best&&best>0) $(`#boat${i}`).style.left="88%"; });
+  const sorted=[...G.teams].sort((a,b)=>b.score-a.score);
+  const top=sorted[0].score, tie=sorted.filter(t=>t.score===top);
+  const stage=$("#stage"); stage.innerHTML="";
+  const c=el("div",{class:"bigcard"});
+  const order=[1,0,2,3].filter(k=>k<sorted.length);
+  const heights=["24vh","16vh","11vh","7vh"];
+  c.innerHTML=`<h2>${tie.length>1?"¡Empate en la llegada!":`¡Ganó ${esc(sorted[0].name)}!`}</h2>
+    <div class="podium">${order.map(k=>{const t=sorted[k];return `<div class="pod"><div class="nm">${esc(t.name)}</div><div class="pts">${t.score} pts · ${t.correct} ${t.correct===1?'acierto':'aciertos'}</div><div class="block" style="height:${heights[k]};background:${t.color}">${k+1}</div></div>`}).join("")}</div>
+    <p class="hint">¡Buen trabajo en equipo, tripulaciones!</p>`;
+  const a=el("div",{class:"actions"});
+  a.append(el("button",{class:"btn big",onclick:()=>{ startGame(); }},"Jugar otra vez"));
+  a.append(el("button",{class:"btn alt",onclick:toMenu},"Menú"));
+  c.append(a); stage.append(c);
+  sfx.fanfare(); confetti();
+}
+function confetti(){
+  const colors=G.teams.map(t=>t.color).concat(["#f5b700","#ffffff"]);
+  for(let i=0;i<120;i++){
+    const d=el("div",{class:"confetti"});
+    d.style.left=Math.random()*100+"vw"; d.style.background=colors[i%colors.length];
+    d.style.animationDuration=(2.5+Math.random()*2.5)+"s"; d.style.animationDelay=(Math.random()*1.2)+"s";
+    document.body.append(d); setTimeout(()=>d.remove(),6500);
+  }
+}
+function toMenu(){ hideTimer(); G=null; $("#game").classList.remove("on"); $("#setup").classList.add("on"); renderSetup(); }
+
+function showHow(){
+  alertCard(`<h2>Cómo se juega</h2>
+  <p>Se juega en <b>una sola pantalla</b> (proyector o TV). El curso se divide en 2 a 4 equipos; cada uno tiene un barco que avanza con los puntos.</p>
+  <p>🧭 <b>Todos a bordo</b>: cada equipo elige A, B, C o D en su carril (sin que los demás vean). Al final se muestra la respuesta.</p>
+  <p>⚡ <b>Viento rápido</b>: el primero que toca su tecla responde en voz alta y el docente marca la opción. Si se equivoca, los demás pueden robar.</p>
+  <p>🎲 <b>Gran apuesta</b>: antes de ver la pregunta, cada equipo arriesga puntos.</p>
+  <p class="hint">Atajos: <kbd>Espacio</kbd> o <kbd>Enter</kbd> avanzan · teclas de equipo ${TEAM_PRESETS.map(t=>`<kbd>${t.key.toUpperCase()}</kbd>`).join(" ")} para el botón rápido.</p>`);
+}
+function alertCard(html){
+  const ov=el("div",{style:"position:fixed;inset:0;background:#16324f88;display:grid;place-items:center;z-index:40"});
+  const c=el("div",{class:"bigcard",style:"text-align:left;max-width:900px"}); c.innerHTML=html;
+  const a=el("div",{class:"actions"}); a.append(el("button",{class:"btn",onclick:()=>ov.remove()},"Entendido")); c.append(a);
+  ov.append(c); ov.addEventListener("click",e=>{ if(e.target===ov) ov.remove(); }); document.body.append(ov);
+}
+
+/* ---------- global controls ---------- */
+$("#soundBtn").onclick=()=>{ soundOn=!soundOn; $("#soundBtn").textContent=soundOn?"🔊":"🔇"; };
+$("#fsBtn").onclick=()=>{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.(); };
+$("#quitBtn").onclick=()=>{ if(G && G.phase!=="final"){ alertCard2(); } else toMenu(); };
+function alertCard2(){
+  const ov=el("div",{style:"position:fixed;inset:0;background:#16324f88;display:grid;place-items:center;z-index:40"});
+  const c=el("div",{class:"bigcard"}); c.innerHTML="<h2>¿Salir de la partida?</h2><p>Se pierde el puntaje actual.</p>";
+  const a=el("div",{class:"actions"});
+  a.append(el("button",{class:"btn alt",onclick:()=>ov.remove()},"Seguir jugando"));
+  a.append(el("button",{class:"btn",onclick:()=>{ov.remove();toMenu();}},"Salir"));
+  c.append(a); ov.append(c); document.body.append(ov);
+}
+document.addEventListener("keydown",e=>{
+  if(!G || e.target.tagName==="INPUT") return;
+  const k=e.key.toLowerCase();
+  const ti=G.teams.findIndex(t=>t.key===k);
+  if(ti>=0 && G.phase==="buzz"){ buzz(ti); e.preventDefault(); return; }
+  if(G.phase==="buzzed" && ["1","2","3","4","a","b","c","d"].includes(k) && !G.teams.some(t=>t.key===k)){
+    fastAnswer("1234".includes(k)?+k-1:"abcd".indexOf(k)); return;
+  }
+  if(k===" "||k==="enter"){
+    const btn=document.querySelector("#actions .btn.big, .bigcard .actions .btn.big");
+    if(btn && !document.querySelector('[style*="z-index:40"]')){ btn.click(); e.preventDefault(); }
+  }
+});
+
+renderSetup();
+</script>
+</body>
+</html>

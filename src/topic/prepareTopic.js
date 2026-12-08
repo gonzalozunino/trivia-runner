@@ -28,6 +28,7 @@ export function prepareTopic(topic, { sceneryKeys, autoSceneries }) {
   return {
     id: topic.id,
     subject: topic.subject,
+    area: topic.area ?? null,
     pitch: topic.pitch,
     collectHelp: topic.collectHelp ?? DEFAULT_COLLECTIBLE.hint,
     heroId: topic.hero?.id ?? null,

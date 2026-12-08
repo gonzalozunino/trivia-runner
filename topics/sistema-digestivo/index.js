@@ -12,6 +12,7 @@ const JUICES = { style: "drop", names: ["saliva", "jugo gástrico", "bilis", "ju
 export default {
   id: "sistema-digestivo",
   subject: "Sistema digestivo",
+  area: "ciencias-naturales", // asignatura (ver topics/subjects.js)
   pitch: "Recorre el sistema digestivo nivel por nivel: salta obstáculos, junta jugos digestivos y responde las preguntas de los portales.",
   collectHelp: "Junta jugos digestivos (saliva, jugo gástrico, bilis…): te ayudan a digerirte y dan puntos.",
 
