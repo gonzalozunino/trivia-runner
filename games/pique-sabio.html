@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<!-- Pique Sabio: juego del catálogo de Trivia Runner. Las preguntas no van acá: las pone games/shared/bridge.js
+     (lo agregan "npm run dev" y "npm run build") según el tema elegido. Ver games/README.md. -->
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pique Sabio</title>
+<meta name="claude:search" content="Pique Sabio es un juego de pesca y clicker de trivia para chicos de 6.º grado. Se junta carnada tocando la lata, se lanza la caña y, cuando pica un pez, hay que responder bien una pregunta escolar para sacarlo. Con las monedas se compran mejoras como caña, línea, bote y lombricero. Se ve como una laguna serrana al atardecer, con muelle de madera, boya roja y peces dibujados.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: juguetón y cálido, un juego para chicos de 11 años, nunca infantilizado
+   IDEA: una laguna serrana de Córdoba al atardecer, vista desde el muelle
+   PICTURE: la escena de pesca en SVG: sierras, agua por zonas, muelle, pescador, boya y peces
+   COLOUR and TYPE: agua profunda teal domina, madera de apoyo, boya roja como acento; Fredoka + Nunito
+   LAYOUT: barra de recursos, escena grande, controles o pregunta debajo, tienda y balde en dos columnas */
+:root{color-scheme:light dark;
+--bg:light-dark(#0f5a66,#071d25);--panel:light-dark(#14707e,#0d3340);--panel2:light-dark(#0c4a55,#0a2730);
+--ink:#f4fbfa;--soft:light-dark(#c4e6e3,#9fc4c6);--acc:#ff5a3c;--gold:#ffc94a;--ok:#5fe0a0;--bad:#ff8a7a;
+--sky1:light-dark(#ffcf9e,#13213f);--sky2:light-dark(#f59a7a,#2c2f5a);--sun:light-dark(#fff1c9,#e9eef7);
+--m1:light-dark(#b0708a,#2b2848);--m2:light-dark(#7b4f74,#1f1d38);
+--w1:light-dark(#3fb2b4,#1c5d6e);--w2:light-dark(#17808e,#123f50);--w3:light-dark(#0c4f62,#0a2838);
+--wood:#9a6338;--wood2:#6e4325}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(26px,4vw,38px)}h2{font-size:22px;margin-bottom:12px}
+.wrap{max-width:1180px;margin:0 auto;padding:16px max(3vw,12px) 40px}
+header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.res{display:flex;flex-wrap:wrap;gap:8px}
+.pill{background:var(--panel2);border-radius:999px;padding:6px 14px;font-weight:800;white-space:nowrap;display:flex;gap:6px;align-items:center}
+.pill small{font-weight:700;color:var(--soft)}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block}
+.scene{position:relative;border-radius:22px;overflow:hidden;background:var(--w3);box-shadow:0 10px 30px #0005}
+.scene svg{display:block;width:100%;height:auto}
+.float{position:absolute;font:800 22px Fredoka,sans-serif;color:var(--gold);pointer-events:none;text-shadow:0 2px 0 #0006;animation:up 1s ease-out forwards}
+@keyframes up{to{transform:translateY(-60px);opacity:0}}
+.msg{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#000a;padding:6px 16px;border-radius:999px;font-weight:800;white-space:nowrap;opacity:0;transition:opacity .3s}
+.msg.on{opacity:1}
+.ctrl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);gap:12px;margin:14px 0}
+button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:14px;min-height:44px}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{cursor:not-allowed;opacity:.45}
+.big{font:600 20px Fredoka,sans-serif;padding:12px 16px}
+#dig{background:var(--wood);box-shadow:0 5px 0 var(--wood2);display:flex;gap:10px;align-items:center;justify-content:center}
+#dig:active{transform:translateY(3px);box-shadow:0 2px 0 var(--wood2)}
+#cast{background:var(--acc);box-shadow:0 5px 0 #b8341d}
+#cast:active{transform:translateY(3px);box-shadow:0 2px 0 #b8341d}
+.zones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--panel2);padding:6px;border-radius:16px}
+.zones button{background:transparent;font-weight:800;font-size:15px;line-height:1.1;padding:6px 4px}
+.zones button[aria-pressed=true]{background:var(--panel);box-shadow:inset 0 0 0 2px var(--gold)}
+.zones small{display:block;font-weight:700;color:var(--soft);font-size:13px}
+.q{background:var(--panel);border-radius:20px;padding:18px;margin:14px 0;display:none}
+.q.on{display:block}
+.qtop{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--soft);font-weight:800;font-size:14px}
+.bar{height:12px;background:var(--panel2);border-radius:99px;overflow:hidden;margin:10px 0 14px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--bad),var(--gold),var(--ok));transform-origin:left}
+.q h3{font-size:clamp(20px,2.6vw,26px);margin-bottom:14px;line-height:1.2;text-wrap:balance}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.opts button{background:var(--panel2);text-align:left;padding:12px 14px;font-weight:700;font-size:17px;display:flex;gap:10px;align-items:center}
+.opts button b{background:var(--bg);border-radius:8px;min-width:28px;height:28px;display:grid;place-items:center;font-size:14px}
+.opts button.ok{background:#1f8a5c;box-shadow:inset 0 0 0 3px var(--ok)}
+.opts button.no{background:#8a3328;box-shadow:inset 0 0 0 3px var(--bad)}
+.out{display:none;margin-top:14px;padding:14px;border-radius:14px;background:var(--panel2);gap:14px;align-items:center}
+.out.on{display:flex}
+.out svg{flex:none;width:110px;height:60px}
+#outFish:empty{display:none}
+.out p{margin:4px 0 0;color:var(--soft)}
+.out .go{margin-left:auto;background:var(--gold);color:#3a2400;font-weight:800;padding:10px 18px;flex:none}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.card{background:var(--panel);border-radius:20px;padding:18px}
+.shop{display:grid;gap:10px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;background:var(--panel2);border-radius:14px;padding:10px 12px}
+.item b{font-size:17px}.item span{color:var(--soft);font-size:14px}
+.item button{grid-row:span 2;background:var(--gold);color:#3a2400;font-weight:800;padding:8px 14px;white-space:nowrap}
+.album{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:18px}
+.fish{background:var(--panel2);border-radius:14px;padding:8px;text-align:center;font-size:14px;font-weight:700}
+.fish svg{width:100%;height:46px}
+.fish.no{color:var(--soft)}.fish.no svg{opacity:.35;filter:grayscale(1) brightness(.4)}
+.fish em{display:block;font-style:normal;color:var(--soft);font-weight:700;font-size:13px}
+.st{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 4.5em;gap:8px;align-items:center;font-size:14px;margin:5px 0}
+.st div{height:10px;background:var(--panel2);border-radius:9px;overflow:hidden}.st div i{display:block;height:100%;background:var(--ok)}
+.st span:last-child{text-align:right;white-space:nowrap;color:var(--soft)}
+.st span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{background:var(--panel2);font-size:14px;font-weight:700;padding:6px 12px;min-height:38px}
+.chips button[aria-pressed=true]{background:var(--soft);color:#06323a}
+.foot{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.foot button{background:var(--panel2);padding:8px 14px;font-weight:700;font-size:14px}
+.note{color:var(--soft);font-size:14px;margin:8px 0 0}
+@media(max-width:760px){.ctrl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.zones{grid-column:1/-1;order:-1}.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.opts{grid-template-columns:minmax(0,1fr)}.out{flex-wrap:wrap}.out .go{margin-left:0;width:100%}.album{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.float{animation:none;opacity:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Pique Sabio</h1>
+  <div class="res">
+    <div class="pill" title="Carnada"><span class="dot" style="background:#e78fa0"></span><span id="rBait">0</span> <small>carnada</small></div>
+    <div class="pill" title="Monedas"><span class="dot" style="background:var(--gold)"></span><span id="rCoins">0</span> <small>monedas</small></div>
+    <div class="pill" title="Racha de respuestas correctas"><span class="dot" style="background:var(--ok)"></span><span id="rStreak">0</span> <small>racha</small></div>
+  </div>
+</header>
+
+<div class="scene" id="scene">
+<svg viewBox="0 0 1000 430" role="img" aria-label="Laguna con muelle, pescador, boya y peces">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--sky2)"/><stop offset="1" style="stop-color:var(--sky1)"/></linearGradient>
+    <linearGradient id="lake" x1="0" y1="0" x2="1" y2="0.3"><stop offset="0" style="stop-color:var(--w1)"/><stop offset=".55" style="stop-color:var(--w2)"/><stop offset="1" style="stop-color:var(--w3)"/></linearGradient>
+  </defs>
+  <rect width="1000" height="215" fill="url(#sky)"/>
+  <g id="stars" fill="#fff" opacity="0"></g>
+  <circle cx="760" cy="120" r="46" style="fill:var(--sun)" opacity=".9"/>
+  <path d="M0 200 L90 140 L170 175 L280 100 L380 165 L470 120 L560 170 L640 130 L760 185 L860 125 L1000 175 V215 H0Z" style="fill:var(--m1)"/>
+  <path d="M0 215 L120 175 L230 200 L340 160 L450 205 L580 165 L700 205 L820 170 L1000 200 V215 H0Z" style="fill:var(--m2)"/>
+  <rect y="212" width="1000" height="218" fill="url(#lake)"/>
+  <path d="M700 230 h120 M730 246 h70 M680 262 h40" stroke="var(--sun)" stroke-width="3" stroke-linecap="round" opacity=".35"/>
+  <g id="swim"></g>
+  <g font-family="Nunito,sans-serif" font-weight="800" font-size="24" fill="#fff" opacity=".6" text-anchor="middle">
+    <text x="430" y="415">Orilla</text><text x="640" y="415">Medio</text><text x="860" y="415">Profundo</text>
+  </g>
+  <path d="M535 300 v110 M750 300 v110" stroke="#fff" stroke-opacity=".15" stroke-width="2" stroke-dasharray="6 8"/>
+  <!-- muelle -->
+  <g>
+    <rect x="30" y="250" width="12" height="150" style="fill:var(--wood2)"/><rect x="150" y="250" width="12" height="150" style="fill:var(--wood2)"/><rect x="255" y="250" width="12" height="130" style="fill:var(--wood2)"/>
+    <rect x="0" y="236" width="285" height="20" rx="3" style="fill:var(--wood)"/>
+    <path d="M0 256 H285" stroke="#0003" stroke-width="5"/>
+    <path d="M60 236v20M120 236v20M180 236v20M240 236v20" stroke="var(--wood2)" stroke-width="2"/>
+  </g>
+  <!-- lata de carnada -->
+  <g id="can" transform="translate(70 206)"><rect width="34" height="30" rx="4" fill="#a8b3b8"/><rect y="4" width="34" height="6" fill="#7d878c"/><path d="M6 2 q5 -10 10 0 q5 -10 10 0" stroke="#e78fa0" stroke-width="5" fill="none" stroke-linecap="round"/></g>
+  <!-- pescador -->
+  <g id="kid" transform="translate(200 150)">
+    <rect x="-14" y="62" width="11" height="26" rx="4" fill="#2c3e66"/><rect x="4" y="62" width="11" height="26" rx="4" fill="#2c3e66"/>
+    <rect x="-20" y="18" width="40" height="50" rx="14" fill="#2fa36b"/>
+    <circle cy="2" r="17" fill="#d9a07a"/>
+    <path d="M-24 -4 h48 l-6 -6 h-36z" fill="#ffc94a"/><path d="M-15 -10 q15 -22 30 0z" fill="#ffc94a"/>
+    <circle cx="7" cy="2" r="2.4" fill="#2a1a12"/>
+    <rect x="12" y="30" width="26" height="9" rx="4" fill="#2fa36b"/>
+  </g>
+  <path id="rod" d="M232 186 L360 70" stroke="#4a2e1a" stroke-width="5" stroke-linecap="round"/>
+  <path id="line" d="M360 70 Q400 160 430 262" stroke="#fff" stroke-opacity=".8" stroke-width="1.6" fill="none"/>
+  <g id="ripples" fill="none" stroke="#fff"></g>
+  <g id="bob" transform="translate(430 262)">
+    <ellipse rx="10" ry="12" cy="2" fill="#fff"/><path d="M-10 2 a10 12 0 0 0 20 0z" fill="var(--acc)"/><rect x="-1.5" y="-18" width="3" height="10" fill="#333"/>
+  </g>
+</svg>
+<div class="msg" id="msg"></div>
+</div>
+
+<div class="ctrl" id="ctrl">
+  <button class="big" id="dig"><span>Juntar carnada</span></button>
+  <div class="zones" role="group" aria-label="Zona de pesca" id="zones"></div>
+  <button class="big" id="cast">Lanzar la caña</button>
+</div>
+
+<section class="q" id="q" aria-live="polite">
+  <div class="qtop"><span id="qSubj"></span><span id="qTime"></span></div>
+  <div class="bar"><i id="qBar"></i></div>
+  <h3 id="qText"></h3>
+  <div class="opts" id="opts"></div>
+  <div class="out" id="out"><div id="outFish"></div><div><strong id="outT"></strong><p id="outP"></p></div><button class="go" id="goOn">Seguir pescando</button></div>
+</section>
+
+<div class="cols">
+  <section class="card">
+    <h2>Almacén del muelle</h2>
+    <div class="shop" id="shop"></div>
+    <p class="note">Las monedas salen solo de los peces que sacás respondiendo bien. La carnada se junta tocando la lata o con el lombricero.</p>
+  </section>
+  <section class="card">
+    <h2>Tu balde</h2>
+    <div class="album" id="album"></div>
+    <h2>Qué sabés por materia</h2>
+    <div id="stats"></div>
+    <h2 style="margin-top:18px">Materias en la laguna</h2>
+    <div class="chips" id="chips"></div>
+    <div class="foot"><button id="snd">Sonido: sí</button><button id="reset">Empezar de nuevo</button></div>
+  </section>
+</div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const Q=TR.preguntas();
+const SUBJ=[...new Set(Q.map(q=>q.materia))];
+const short=m=>m.replace('Educación Artística: ','').replace('Lengua Extranjera: ','').replace('Educación Tecnológica y Ciencias de la Computación','Tecnología').replace(' y Literatura','').replace(' y Participación','');
+const ZONES=[
+ {n:'Orilla',d:[1],x:430,lock:0,fish:[['Mojarra',4,'#c9d6df','#8fa3b0'],['Madrecita',6,'#9cc7b4','#5d8f7a'],['Dientudo',12,'#e0b25a','#9c7330']]},
+ {n:'Medio',d:[2],x:640,lock:1,fish:[['Pejerrey',14,'#b4d3ef','#5b88b8'],['Bagre',18,'#9a8670','#5e4e3e'],['Boga',28,'#d99a5a','#8f5c2c']]},
+ {n:'Profundo',d:[3,2],x:860,lock:2,fish:[['Trucha arcoíris',34,'#c3d1a6','#e27a8f'],['Surubí',44,'#b2b2a2','#55554a'],['Dorado',70,'#f6b733','#c47a12']]}];
+const UP=[
+ {k:'pala',n:'Pala de lombrices',d:l=>`Cada toque a la lata da ${l+2} de carnada.`,c:l=>Math.round(12*1.6**l)},
+ {k:'lombri',n:'Lombricero',d:l=>`Junta carnada solo: ${((l+1)*0.4).toFixed(1)} por segundo.`,c:l=>Math.round(25*1.7**l)},
+ {k:'cana',n:'Caña de bambú',d:l=>`Cada pez vale ${(l+1)*25}% más monedas.`,c:l=>Math.round(40*1.75**l)},
+ {k:'linea',n:'Línea reforzada',d:l=>'El pez tarda 5 segundos más en escaparse.',c:l=>Math.round(30*1.8**l),max:4},
+ {k:'bote',n:'Bote de madera',d:l=>l==0?'Te deja pescar en la zona Media.':'Te deja pescar en la zona Profunda.',c:l=>[60,220][l],max:2}];
+const FEM=['Mojarra','Madrecita','Boga','Trucha arcoíris'];
+const KEY='piqueSabio.v1';
+const fresh=()=>({coins:0,bait:6,up:{pala:0,lombri:0,cana:0,linea:0,bote:0},streak:0,best:0,zone:0,caught:{},stats:{},off:[],snd:true});
+let S=fresh();
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s)S=Object.assign(fresh(),s,{up:Object.assign(fresh().up,s.up)})}catch(e){}
+{const mu=TR.materias(SUBJ);S.off=mu?SUBJ.filter(m=>!mu.includes(m)):S.off.filter(m=>SUBJ.includes(m));if(S.off.length>=SUBJ.length)S.off=[];}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// sonido
+let ac=null;
+const beep=(f,t=.12,type='sine',v=.08)=>{if(!S.snd)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+t);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+t)}catch(e){}};
+
+// dibujo de peces
+const fishSVG=(sp,col,col2,w=110,h=60)=>{
+ const stripe=sp=='Pejerrey'?`<path d="M30 30 H82" stroke="${col2}" stroke-width="4" stroke-linecap="round"/>`:sp=='Trucha arcoíris'?`<path d="M26 32 Q55 26 84 32" stroke="${col2}" stroke-width="6" fill="none" stroke-linecap="round"/>`:sp=='Surubí'?[[40,24],[55,36],[68,25],[48,30],[78,34]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="${col2}"/>`).join(''):'';
+ const whisk=sp=='Bagre'||sp=='Surubí'?`<path d="M90 36 q8 6 14 4 M90 38 q6 10 12 12" stroke="${col2}" stroke-width="2" fill="none"/>`:'';
+ const teeth=sp=='Dientudo'?`<path d="M92 33 l3 3 l3 -3" stroke="#fff" stroke-width="1.5" fill="none"/>`:'';
+ return `<svg viewBox="0 0 110 60" width="${w}" height="${h}" aria-hidden="true"><path d="M20 30 L2 14 L6 30 L2 46Z" fill="${col2}"/><path d="M50 12 q10 -8 22 2z" fill="${col2}"/><ellipse cx="56" cy="30" rx="40" ry="17" fill="${col}"/><path d="M20 34 Q56 52 94 34 Q56 46 20 34Z" fill="#0002"/><path d="M30 22 Q56 12 86 24" stroke="#fff6" stroke-width="3" fill="none" stroke-linecap="round"/>${stripe}<circle cx="82" cy="26" r="4" fill="#fff"/><circle cx="83" cy="26" r="2" fill="#1a1a1a"/>${whisk}${teeth}</svg>`};
+
+// mazos de preguntas sin repetir
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const decks={};let review=[];
+const pool=z=>{const on=q=>!S.off.includes(q.materia);let p=Q.filter(q=>on(q)&&ZONES[z].d.includes(q.dificultad));if(p.length<4)p=Q.filter(on);return p};
+const pick=z=>{
+ const r=review.findIndex(x=>x.wait<=0&&!S.off.includes(x.q.materia));
+ review.forEach(x=>x.wait--);
+ if(r>=0)return review.splice(r,1)[0].q;
+ if(!decks[z]||!decks[z].length)decks[z]=shuf(pool(z).slice());
+ let q=decks[z].pop();
+ if(S.off.includes(q.materia)){decks[z]=[];return pick(z)}
+ return q};
+
+// escena: peces que nadan
+const swim=$('swim');
+const sw=Array.from({length:6},(_,i)=>({x:Math.random()*700+300,y:290+Math.random()*100,v:(Math.random()*.5+.3)*(Math.random()<.5?-1:1),s:.5+Math.random()*.5}));
+swim.innerHTML=sw.map(()=>`<path d="M-22 0 q22 -12 44 0 q-22 12 -44 0z M-22 0 l-10 -8 v16z" fill="#05303a" opacity=".35"/>`).join('');
+const stars=$('stars');stars.innerHTML=Array.from({length:40},()=>`<circle cx="${Math.random()*1000|0}" cy="${Math.random()*150|0}" r="${(Math.random()*1.4+.4).toFixed(1)}"/>`).join('');
+const dark=()=>{const t=document.documentElement.dataset.theme;return t?t=='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+const setStars=()=>stars.setAttribute('opacity',dark()?.8:0);setStars();
+new MutationObserver(setStars).observe(document.documentElement,{attributes:true});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',setStars);
+
+let phase='idle',bobX=430,bobY=262,bobT=0,dip=0,ripT=0;
+const bob=$('bob'),line=$('line'),rip=$('ripples');
+const frame=t=>{
+ if(!reduce){sw.forEach((f,i)=>{f.x+=f.v;if(f.x<300||f.x>990)f.v*=-1;swim.children[i].setAttribute('transform',`translate(${f.x.toFixed(1)} ${(f.y+Math.sin(t/700+i)*4).toFixed(1)}) scale(${f.v<0?-f.s:f.s} ${f.s})`)})}
+ const y=bobY+(reduce?0:Math.sin(t/400)*2)+dip;
+ bob.setAttribute('transform',`translate(${bobX} ${y.toFixed(1)})`);
+ line.setAttribute('d',`M360 70 Q${(360+bobX)/2} ${phase=='idle'?120:200} ${bobX} ${(y-14).toFixed(1)}`);
+ if(phase=='bite'||phase=='question'){ripT=(ripT+1)%60;rip.innerHTML=[0,30].map(o=>{const k=((ripT+o)%60)/60;return `<ellipse cx="${bobX}" cy="${bobY+10}" rx="${12+k*40}" ry="${4+k*10}" stroke-opacity="${(1-k)*.7}" stroke-width="2"/>`}).join('');dip=reduce?6:6+Math.sin(t/90)*5}else{rip.innerHTML='';dip=0}
+ requestAnimationFrame(frame)};
+requestAnimationFrame(frame);
+
+const scene=$('scene');
+const floatTxt=(txt,xPct,yPct,col)=>{const d=document.createElement('div');d.className='float';d.textContent=txt;d.style.left=xPct+'%';d.style.top=yPct+'%';if(col)d.style.color=col;scene.appendChild(d);setTimeout(()=>d.remove(),1000)};
+let msgT;const say=t=>{const m=$('msg');m.textContent=t;m.classList.add('on');clearTimeout(msgT);msgT=setTimeout(()=>m.classList.remove('on'),2600)};
+
+// interfaz
+const render=()=>{
+ $('rBait').textContent=Math.floor(S.bait);$('rCoins').textContent=S.coins;$('rStreak').textContent=S.streak;
+ $('zones').innerHTML=ZONES.map((z,i)=>{const lk=S.up.bote<z.lock;return `<button data-z="${i}" aria-pressed="${S.zone==i}" ${lk?'disabled':''}>${z.n}<small>${lk?'Necesitás bote':['Fácil','Media','Difícil'][i]}</small></button>`}).join('');
+ $('cast').disabled=phase!='idle';
+ $('shop').innerHTML=UP.map(u=>{const l=S.up[u.k],mx=u.max&&l>=u.max,c=mx?0:u.c(l);return `<div class="item"><b>${u.n} <span>nivel ${l}</span></b><button data-u="${u.k}" ${mx||S.coins<c?'disabled':''}>${mx?'Completo':c+' monedas'}</button><span>${mx?'Ya está al máximo.':u.d(l)}</span></div>`}).join('');
+ $('album').innerHTML=ZONES.flatMap(z=>z.fish).map(([n,v,c,c2])=>{const k=S.caught[n]||0;return `<div class="fish ${k?'':'no'}">${fishSVG(n,c,c2)}${k?n:'¿?'}<em>${k?k+' pescado'+(k>1?'s':''):v+' monedas'}</em></div>`}).join('');
+ const st=SUBJ.filter(m=>S.stats[m]);
+ $('stats').innerHTML=st.length?st.map(m=>{const[a,b]=S.stats[m];return `<div class="st"><span title="${m}">${short(m)}</span><div><i style="width:${Math.round(a/b*100)}%"></i></div><span>${a} de ${b}</span></div>`}).join(''):'<p class="note">Todavía no respondiste preguntas. Lanzá la caña para empezar.</p>';
+ $('chips').innerHTML=SUBJ.map((m,i)=>`<button data-s="${i}" aria-pressed="${!S.off.includes(m)}" title="${m}">${short(m)}</button>`).join('');
+ $('snd').textContent='Sonido: '+(S.snd?'sí':'no');
+};
+
+$('dig').onclick=e=>{const n=S.up.pala+1;S.bait+=n;beep(520+Math.random()*80,.06,'triangle');floatTxt('+'+n,8,44,'#ffb3c1');render();save()};
+$('zones').onclick=e=>{const b=e.target.closest('button');if(!b||phase!='idle')return;S.zone=+b.dataset.z;bobX=ZONES[S.zone].x;render();save()};
+$('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const m=SUBJ[b.dataset.s];if(S.off.includes(m))S.off=S.off.filter(x=>x!=m);else if(S.off.length<SUBJ.length-1)S.off.push(m);else say('Dejá al menos una materia');for(const k in decks)decks[k]=[];render();save()};
+$('shop').onclick=e=>{const b=e.target.closest('button');if(!b)return;const u=UP.find(x=>x.k==b.dataset.u),c=u.c(S.up[u.k]);if(S.coins<c)return;S.coins-=c;S.up[u.k]++;beep(660,.1);beep(880,.15);say(u.n+' mejorada');render();save()};
+$('snd').onclick=()=>{S.snd=!S.snd;render();save()};
+let rs=0;$('reset').onclick=()=>{if(!rs){rs=1;$('reset').textContent='¿Seguro? Tocá otra vez';setTimeout(()=>{rs=0;$('reset').textContent='Empezar de nuevo'},3000);return}S=fresh();rs=0;phase='idle';$('q').classList.remove('on');$('ctrl').style.display='';bobX=430;render();save()};
+
+let cur=null,timer=null,tLeft=0,tMax=0;
+$('cast').onclick=()=>{
+ if(phase!='idle')return;
+ if(S.bait<1){say('Sin carnada: tocá "Juntar carnada"');beep(200,.2,'square',.04);return}
+ S.bait-=1;phase='wait';bobX=ZONES[S.zone].x;beep(300,.25,'sine',.05);render();
+ say('Esperando que pique...');
+ setTimeout(()=>{phase='bite';beep(740,.08);setTimeout(()=>beep(740,.08),120);say('¡Pica! Respondé para sacarlo');setTimeout(ask,700)},1200+Math.random()*1600)};
+
+const ask=()=>{
+ phase='question';cur=pick(S.zone);
+ const order=shuf([0,1,2,3]);
+ $('qSubj').textContent=cur.materia+' · '+['','Fácil','Media','Difícil'][cur.dificultad];
+ $('qText').textContent=cur.pregunta;
+ $('opts').innerHTML=order.map((o,i)=>`<button data-o="${o}"><b>${'ABCD'[i]}</b><span></span></button>`).join('');
+ [...$('opts').children].forEach((b,i)=>b.querySelector('span').textContent=cur.opciones[order[i]]);
+ $('out').classList.remove('on');$('ctrl').style.display='none';$('q').classList.add('on');
+ tMax=tLeft=25+S.up.linea*5;
+ const tick=()=>{$('qTime').textContent='El pez tira: '+Math.ceil(tLeft)+' s';$('qBar').style.transform=`scaleX(${Math.max(0,tLeft/tMax)})`};
+ tick();clearInterval(timer);timer=setInterval(()=>{tLeft-=.1;tick();if(tLeft<=0)answer(-1)},100);
+ $('q').scrollIntoView({behavior:reduce?'auto':'smooth',block:'nearest'});
+ $('opts').querySelector('button').focus({preventScroll:true});
+};
+
+$('opts').onclick=e=>{const b=e.target.closest('button');if(b&&phase=='question')answer(+b.dataset.o)};
+
+const answer=o=>{
+ clearInterval(timer);phase='result';
+ const ok=o==cur.correcta,m=cur.materia;
+ S.stats[m]=S.stats[m]||[0,0];S.stats[m][1]++;
+ [...$('opts').children].forEach(b=>{b.disabled=true;const v=+b.dataset.o;if(v==cur.correcta)b.classList.add('ok');else if(v==o)b.classList.add('no')});
+ if(ok){
+  S.stats[m][0]++;S.streak++;S.best=Math.max(S.best,S.streak);
+  const fs=ZONES[S.zone].fish,r=Math.random();
+  const f=S.streak%5==0?fs[2]:r<.6?fs[0]:r<.9?fs[1]:fs[2];
+  const cm=Math.round(f[1]*1.2+Math.random()*f[1]);
+  const coins=Math.round(f[1]*(1+.25*S.up.cana)*(1+Math.min(S.streak-1,10)*.1));
+  S.coins+=coins;S.caught[f[0]]=(S.caught[f[0]]||0)+1;
+  $('outFish').innerHTML=fishSVG(...f.slice(0,1),f[2],f[3]);
+  $('outT').textContent=`¡Sacaste ${FEM.includes(f[0])?'una':'un'} ${f[0].toLowerCase()} de ${cm} cm! +${coins} monedas`;
+  $('outP').textContent=(S.streak%5==0?'Racha de '+S.streak+': ¡salió un pez raro! ':'')+cur.explicacion;
+  floatTxt('+'+coins,Math.min(85,ZONES[S.zone].x/10),50);
+  beep(523,.1);setTimeout(()=>beep(659,.1),100);setTimeout(()=>beep(784,.2),200);
+ }else{
+  S.streak=0;review.push({q:cur,wait:3+(Math.random()*3|0)});
+  $('outFish').innerHTML='';
+  $('outT').textContent=o<0?'Se cortó la línea y el pez se escapó.':'El pez se escapó.';
+  $('outP').textContent='La respuesta era "'+cur.opciones[cur.correcta]+'". '+cur.explicacion+' Esta pregunta va a volver más adelante.';
+  beep(330,.15,'triangle');setTimeout(()=>beep(220,.25,'triangle'),150);
+ }
+ $('qTime').textContent=ok?'¡Bien!':'Casi';
+ $('out').classList.add('on');$('goOn').focus({preventScroll:true});
+ render();save();
+};
+$('goOn').onclick=()=>{phase='idle';$('q').classList.remove('on');$('ctrl').style.display='';render();$('cast').focus({preventScroll:true})};
+
+setInterval(()=>{if(S.up.lombri){S.bait+=S.up.lombri*.4*.5;$('rBait').textContent=Math.floor(S.bait)}},500);
+setInterval(save,5000);
+if(S.up.bote<ZONES[S.zone].lock)S.zone=0;
+bobX=ZONES[S.zone].x;render();
+}
+</script>
+</body>
+</html>

@@ -6,6 +6,16 @@ Cada tema se divide en **niveles independientes** (por ejemplo: Boca, Faringe, E
 
 El juego no depende del tema: cada tema (sistema digestivo, sistema solar…) es una carpeta en `topics/` con su contenido. Para un tema nuevo alcanza con escribir ese archivo.
 
+## Menú: asignatura → tema → juego
+
+La versión completa abre en un menú de tres pantallas:
+
+1. **Asignaturas**: las 12 de 6.º grado (Córdoba), con cuántos temas tiene cada una (`topics/subjects.js`).
+2. **Temas** de esa asignatura: los temas de `topics/` con su `area`, más un **Repaso de 6.º grado** por asignatura armado solo con el banco de preguntas (`topics/banco-6to-grado.js`, `topics/repaso.js`).
+3. **Juegos**: Trivia Runner y los 8 juegos de `games/` (carrera, plataformas, serpiente, vuelo, tower defense, match-3, pesca y por equipos). Todos usan las preguntas del tema elegido. Ver `games/README.md`.
+
+La dirección guarda la pantalla (`?asignatura=…`, `&tema=…`, `?jugar=…`), así que el botón Atrás del navegador y los enlaces directos funcionan. Desde el menú de Trivia Runner, **🎮 Otros juegos** vuelve a la lista de juegos del tema.
+
 - Saltar: tocar la pantalla, clic, `Espacio` o `↑` (mantén pulsado para saltar seguido)
 - Preguntas: clic o teclas `1`–`4` · `P`/`Esc`: pausa · `M`: silenciar
 - Dificultades de los niveles: 🙂 **Fácil**, 😐 **Normal**, 😠 **Difícil**, 😡 **Muy difícil**, 🤯 **Extremo** y 👹 **Demonio**. Cuanto más difícil, más rápido, menos vidas, más preguntas y saltos más complejos:
@@ -25,13 +35,13 @@ El juego no depende del tema: cada tema (sistema digestivo, sistema solar…) es
 
 ```sh
 npm install                              # una sola vez
-npm run build                            # crea dist/<tema>.html con el tema de src/activeTopic.js
-npm run build -- --topic=sistema-solar   # u otro tema de la carpeta topics/
+npm run build                            # crea dist/index.html con el menú completo y dist/games/ con los otros juegos
+npm run build -- --topic=sistema-solar   # solo Trivia Runner con un tema: dist/sistema-solar.html, sin menú
 npm run dev                              # para desarrollar: http://localhost:8000 (acepta --topic=… también)
 npm test                                 # pruebas
 ```
 
-El archivo de `dist/` es un único HTML que se abre con doble clic y funciona sin internet. Cada versión del juego trae **un solo tema**.
+`dist/index.html` se abre con doble clic y funciona sin internet (deja `dist/games/` a su lado). Con `--topic=…` sale un único HTML con **un solo tema**, como antes.
 
 ## Temas incluidos
 
@@ -39,6 +49,7 @@ El archivo de `dist/` es un único HTML que se abre con doble clic y funciona si
 |---|---|---|
 | Sistema digestivo | `topics/sistema-digestivo/` | 7 niveles: Boca y Faringe (Fácil), Esófago (Normal), Estómago (Difícil), Intestino delgado (Muy difícil), Intestino grueso (Extremo) y Recorrido completo (Demonio). Personaje y escenarios propios |
 | El sistema solar | `topics/sistema-solar/` | Ejemplo chico: 3 niveles, escenarios y personajes genéricos |
+| Repaso de 6.º grado (12, uno por asignatura) | `topics/repaso.js` | Se arman solos con `topics/banco-6to-grado.js`: un nivel por dificultad (fáciles, medias, difíciles) |
 
 ## Cómo crear un tema nuevo
 
@@ -49,6 +60,7 @@ El archivo de `dist/` es un único HTML que se abre con doble clic y funciona si
 export default {
   id: "mi-tema",                      // minúsculas y guiones; igual que la carpeta
   subject: "Nombre del tema",         // se muestra en el menú
+  area: "ciencias-naturales",         // la asignatura (un id de topics/subjects.js)
   pitch: "Una frase que invita a jugar.",
   collectHelp: "Qué se junta en el camino.",   // opcional
 
@@ -79,14 +91,15 @@ export default {
    - `categories`: grupos de conceptos (ej. "planeta gaseoso") → preguntas de "cuál de estos es…".
    - `questionWording`: cómo se redactan esas preguntas en este tema (ver `src/topic/defaults.js`).
 4. Opcional: un personaje propio (`hero`), escenarios propios (`sceneries`) y textos del final de un nivel (`finish`, en el tema o en cada nivel). El sistema digestivo es el ejemplo completo.
-5. Pruébalo con `npm run dev -- --topic=mi-tema` y `npm test`. Si algo falta o está mal, el juego y las pruebas muestran exactamente qué corregir.
-6. Para que sea el tema por defecto, cambia la línea de `src/activeTopic.js`.
+5. Agrégalo a la lista de `topics/index.js` para que aparezca en el menú (y en los demás juegos).
+6. Pruébalo con `npm run dev -- --topic=mi-tema` y `npm test`. Si algo falta o está mal, el juego y las pruebas muestran exactamente qué corregir.
 
 ## Estructura
 
 | Carpeta | Qué contiene |
 |---|---|
-| `topics/` | Los temas: contenido (paradas, preguntas, conceptos) y, si quieren, personaje y escenarios propios |
+| `topics/` | Los temas: contenido (paradas, preguntas, conceptos) y, si quieren, personaje y escenarios propios; el catálogo (`index.js`), las asignaturas y el banco de 6.º grado |
+| `games/` | Los otros juegos del catálogo y el puente que les da las preguntas del tema |
 | `index.html` | Estructura: pantalla de juego, HUD y pantallas |
 | `styles/` | Estilos: tokens, base y un archivo por pantalla |
 | `src/data/` | Configuración del motor: física, dificultad, obstáculos, puntaje, textos, sonidos, música |

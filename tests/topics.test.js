@@ -6,7 +6,8 @@ import { conceptQuestions, sequenceQuestions } from "../src/systems/questionFact
 import { pickLevelQuestions, prepareQuestion } from "../src/systems/questionPicker.js";
 import miniTopic from "./fixtures/miniTopic.js";
 import digestive from "../topics/sistema-digestivo/index.js";
-import { allTopics, loadTopic, sceneryKeysFor, seededRandom } from "./helpers.js";
+import { TOPICS } from "../topics/index.js";
+import { loadTopic, sceneryKeysFor, seededRandom } from "./helpers.js";
 
 const assertWellFormed = q => {
   assert.ok(q.prompt, "prompt");
@@ -16,7 +17,8 @@ const assertWellFormed = q => {
   assert.doesNotMatch(q.prompt + q.explanation, /\{\w+\}/, `unfilled placeholder in: ${q.prompt}`);
 };
 
-for (const [id, topicModule] of [...await allTopics(), ["fixture: colores", miniTopic]]) {
+// Every topic of the catalog (catalog.test.js checks that no topic folder is left out).
+for (const [id, topicModule] of [...TOPICS.map(t => [t.id, t]), ["fixture: colores", miniTopic]]) {
   test(`${id}: the topic is valid`, () => {
     assert.deepEqual(validateTopic(topicModule, { sceneryKeys: sceneryKeysFor(topicModule) }), []);
   });

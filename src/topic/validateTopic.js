@@ -30,6 +30,7 @@ export function validateTopic(topic, { sceneryKeys }) {
   if (!/^[a-z0-9-]+$/.test(topic.id ?? "")) errors.push('"id" debe usar solo minúsculas, números y guiones (ej. "sistema-solar").');
   if (!isText(topic.subject)) errors.push('Falta "subject" (el nombre del tema).');
   if (!isText(topic.pitch)) errors.push('Falta "pitch" (una frase que invita a jugar).');
+  if (topic.area !== undefined && !/^[a-z0-9-]+$/.test(topic.area)) errors.push('"area" (la asignatura) debe usar solo minúsculas, números y guiones (ej. "ciencias-naturales").');
 
   const levels = Array.isArray(topic.levels) ? topic.levels : [];
   if (!levels.length) errors.push('"levels" debe tener al menos un nivel.');

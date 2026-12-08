@@ -8,9 +8,10 @@ import { format } from "../utils/text.js";
 export class MenuView {
   /**
    * @param {{topic: object, characters: object[]}} content  topic from prepareTopic()
-   * @param {{onPlay, onRecords, onHelp, onBack, onCharacter}} handlers
+   * @param {{onPlay, onRecords, onHelp, onBack, onCharacter, onCatalog?}} handlers
+   *   onCatalog: only when the build has a catalog; shows the "other games" button
    */
-  constructor({ topic, characters }, { onPlay, onRecords, onHelp, onBack, onCharacter }) {
+  constructor({ topic, characters }, { onPlay, onRecords, onHelp, onBack, onCharacter, onCatalog }) {
     this.topic = topic;
     this.mascot = byId("menu-mascot");
     this.lead = byId("menu-lead");
@@ -24,6 +25,9 @@ export class MenuView {
     byId("menu-play").addEventListener("click", onPlay);
     byId("menu-records").addEventListener("click", onRecords);
     byId("menu-help").addEventListener("click", onHelp);
+    const catalogButton = byId("menu-catalog");
+    catalogButton.hidden = !onCatalog;
+    if (onCatalog) catalogButton.addEventListener("click", onCatalog);
     document.querySelectorAll("[data-back]").forEach(button => button.addEventListener("click", onBack));
 
     this.characterButtons = characters.map(character => {

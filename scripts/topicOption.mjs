@@ -11,5 +11,6 @@ export function topicFromArgs(argv = process.argv.slice(2)) {
   return id;
 }
 
-/** Module source that replaces src/activeTopic.js when a topic is chosen on the command line. */
-export const activeTopicSource = id => `export { default } from "../topics/${id}/index.js";\n`;
+/** Module source that replaces src/activeCatalog.js when one topic is chosen on the command line. */
+export const activeCatalogSource = id =>
+  `import topic from "../topics/${id}/index.js";\nexport const topics = [topic];\nexport const subjects = [];\n`;

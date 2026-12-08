@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<!-- Vuelo Sabio: juego del catálogo de Trivia Runner. Las preguntas no van acá: las pone games/shared/bridge.js
+     (lo agregan "npm run dev" y "npm run build") según el tema elegido. Ver games/README.md. -->
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Vuelo Sabio · Trivia de 6.º grado</title>
+<meta name="claude:search" content="Juego de trivia de vuelo en 2D para chicos de 6.º grado: un pájaro con gorro de egresado aletea con un toque y tiene que pasar por el hueco del muro que tiene la respuesta correcta. Cielo celeste, cerros verdes, nubes de tormenta para esquivar y estrellas para juntar. Juego de un toque estilo arcade, preguntas de todas las materias en español.">
+<style>
+  html,body{margin:0;height:100%;background:#0f2742;overflow:hidden;font-family:"Trebuchet MS",Verdana,"DejaVu Sans",system-ui,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  canvas{display:block;border-radius:14px;box-shadow:0 10px 40px #0008}
+  .panel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+  .card{pointer-events:auto;background:#fffdf6;border-radius:20px;padding:26px 30px;max-width:620px;width:calc(100% - 40px);box-shadow:0 12px 40px #0006;color:#1d2b3a;text-align:center;max-height:calc(100% - 40px);overflow:auto;box-sizing:border-box}
+  .card h1{margin:0 0 4px;font-size:40px;color:#e2582b;letter-spacing:1px}
+  .card p{margin:8px 0;font-size:17px;line-height:1.4}
+  .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0}
+  .chip{border:2px solid #2b6cb0;background:#fff;color:#2b6cb0;border-radius:999px;padding:6px 12px;font-size:14px;cursor:pointer;font-family:inherit}
+  .chip.on{background:#2b6cb0;color:#fff}
+  .big{background:#e2582b;color:#fff;border:0;border-radius:14px;font-size:22px;padding:12px 34px;cursor:pointer;font-family:inherit;margin-top:10px;box-shadow:0 4px 0 #a33d1a}
+  .big:active{transform:translateY(3px);box-shadow:0 1px 0 #a33d1a}
+  .lbl{font-weight:bold;font-size:14px;color:#55657a;margin-top:14px;text-transform:uppercase;letter-spacing:1px}
+  .hidden{display:none}
+  .stats{font-size:20px}
+  .small{font-size:13px;color:#6b7a8c}
+  .review{text-align:left;font-size:14px;margin-top:10px}
+  .review div{padding:6px 0;border-top:1px solid #eee}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c" width="960" height="600"></canvas></div>
+
+<div class="panel" id="menu">
+  <div class="card">
+    <h1>✦ Vuelo Sabio ✦</h1>
+    <p>Volá con <b>Plumi</b> y pasá por el hueco que tiene la <b>respuesta correcta</b>.<br>Esquivá las nubes de tormenta y juntá estrellas.</p>
+    <p class="small">Tocá la pantalla, hacé clic o apretá <b>Espacio</b> para aletear.</p>
+    <div class="lbl">Materias</div>
+    <div class="row" id="materias"></div>
+    <div class="lbl">Dificultad</div>
+    <div class="row" id="dificultad"></div>
+    <div class="lbl">Velocidad</div>
+    <div class="row" id="velocidad"></div>
+    <button class="big" id="jugar">¡A volar!</button>
+  </div>
+</div>
+
+<div class="panel hidden" id="fin">
+  <div class="card">
+    <h1 id="finTitulo">¡Aterrizaje!</h1>
+    <p class="stats" id="finStats"></p>
+    <div class="review" id="finReview"></div>
+    <button class="big" id="otraVez">Jugar otra vez</button><br>
+    <button class="chip" id="alMenu" style="margin-top:12px">Cambiar materias</button>
+  </div>
+</div>
+
+<script>
+const BANCO = { preguntas: TR.preguntas() };
+
+// ---------- Configuración ----------
+const W = 960, H = 600;
+const TOP = 112;               // alto del cartel de la pregunta
+const GROUND = 24;             // pasto abajo
+const PLAY_TOP = TOP + 6, PLAY_BOT = H - GROUND;
+const PX = 210;                // x fija del pájaro
+const WALL_W = 44;
+const VIDAS = 3;
+const RONDAS = 10;
+
+const COLORES_MATERIA = {
+  "Matemática":"#2b6cb0","Lengua y Literatura":"#c05621","Ciencias Naturales":"#2f855a",
+  "Ciencias Sociales":"#b7791f","Educación Tecnológica y Ciencias de la Computación":"#553c9a",
+  "Lengua Extranjera: Inglés":"#c53030","Ciudadanía y Participación":"#2c7a7b","Educación Física":"#dd6b20",
+};
+const colorMateria = m => COLORES_MATERIA[m] || (m.startsWith("Educación Artística") ? "#b83280" : "#4a5568");
+const nombreCorto = m => m.replace("Educación Tecnológica y Ciencias de la Computación","Tecnología").replace("Lengua Extranjera: ","").replace("Educación Artística: ","").replace("Ciudadanía y Participación","Ciudadanía");
+
+// ---------- Menú ----------
+const materias = [...new Set(BANCO.preguntas.map(q=>q.materia))];
+const sel = { materias:new Set(TR.materias(materias)||materias), dif:new Set([1,2,3]), vel:1 };
+function chip(parent, text, on, onClick){
+  const b=document.createElement("button"); b.className="chip"+(on?" on":""); b.textContent=text;
+  b.onclick=()=>{onClick(b)}; parent.appendChild(b); return b;
+}
+const mDiv=document.getElementById("materias");
+const todas = chip(mDiv,"Todas",sel.materias.size===materias.length,()=>{ const all = sel.materias.size!==materias.length;
+  sel.materias = new Set(all?materias:[]); [...mDiv.children].forEach((c,i)=>c.classList.toggle("on",all)); });
+materias.forEach(m=>chip(mDiv,nombreCorto(m),sel.materias.has(m),b=>{
+  sel.materias.has(m)?sel.materias.delete(m):sel.materias.add(m); b.classList.toggle("on");
+  todas.classList.toggle("on", sel.materias.size===materias.length);
+}));
+const dDiv=document.getElementById("dificultad");
+[["Fácil",1],["Media",2],["Difícil",3]].forEach(([t,v])=>chip(dDiv,t,true,b=>{
+  if(sel.dif.has(v)&&sel.dif.size>1){sel.dif.delete(v);b.classList.remove("on")} else {sel.dif.add(v);b.classList.add("on")}
+}));
+const vDiv=document.getElementById("velocidad");
+const velBtns=[["Tranqui",0.75],["Normal",1],["Rápido",1.3]].map(([t,v])=>chip(vDiv,t,v===1,b=>{
+  sel.vel=v; velBtns.forEach(x=>x.classList.toggle("on",x===b));
+}));
+
+// ---------- Canvas y escalado ----------
+const cv=document.getElementById("c"), ctx=cv.getContext("2d");
+function fit(){
+  const s=Math.min(innerWidth/W, innerHeight/H);
+  const dpr=window.devicePixelRatio||1;
+  cv.style.width=(W*s)+"px"; cv.style.height=(H*s)+"px";
+  cv.width=W*dpr*s; cv.height=H*dpr*s; ctx.setTransform(dpr*s,0,0,dpr*s,0,0);
+}
+addEventListener("resize",fit); fit();
+
+// ---------- Sonido ----------
+let actx=null;
+function beep(f=440,d=0.1,type="sine",vol=0.15,slide=0){
+  try{
+    actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(), g=actx.createGain(); o.type=type; o.frequency.value=f;
+    if(slide) o.frequency.exponentialRampToValueAtTime(Math.max(40,f+slide), actx.currentTime+d);
+    g.gain.setValueAtTime(vol,actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+d);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime+d);
+  }catch(e){}
+}
+const sfx={
+  flap:()=>beep(520,0.08,"triangle",0.08,180),
+  ok:()=>{beep(660,0.12,"triangle");setTimeout(()=>beep(880,0.18,"triangle"),110)},
+  mal:()=>{beep(300,0.25,"sawtooth",0.1,-150)},
+  estrella:()=>beep(1200,0.1,"sine",0.1,400),
+  golpe:()=>beep(150,0.2,"square",0.1,-60),
+};
+
+// ---------- Utilidades ----------
+const rand=(a,b)=>a+Math.random()*(b-a);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function wrap(text,maxW,font){
+  ctx.font=font; const words=text.split(" "); const lines=[]; let cur="";
+  for(const w of words){ const t=cur?cur+" "+w:w; if(ctx.measureText(t).width>maxW && cur){lines.push(cur);cur=w}else cur=t }
+  if(cur) lines.push(cur); return lines;
+}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h)}
+
+// ---------- Estado del juego ----------
+let estado="menu"; // menu | jugando | fin
+let g; // estado de la partida
+const fondo = {
+  nubes:Array.from({length:7},()=>({x:rand(0,W),y:rand(TOP+20,H-160),s:rand(0.6,1.4),v:rand(8,20)})),
+  cerros:Array.from({length:8},(_,i)=>({x:i*160,h:rand(60,130)})),
+};
+
+function nuevaPartida(){
+  let pool = BANCO.preguntas.filter(q=>sel.materias.has(q.materia)&&sel.dif.has(q.dificultad));
+  if(pool.length===0) pool = BANCO.preguntas.slice();
+  shuffle(pool);
+  g = {
+    t:0, vel:150*sel.vel, y:(PLAY_TOP+PLAY_BOT)/2, vy:0, ang:0,
+    vidas:VIDAS, puntos:0, racha:0, mejorRacha:0, inv:0,
+    cola:pool.slice(0,RONDAS), ronda:0, actual:null, muro:null,
+    obst:[], estrellas:[], particulas:[], mensaje:null, espera:1.2, aciertos:0,
+    historial:[], empezado:false, distSinMuro:0,
+  };
+  estado="jugando";
+  document.getElementById("menu").classList.add("hidden");
+  document.getElementById("fin").classList.add("hidden");
+}
+
+function siguientePregunta(){
+  if(g.ronda>=g.cola.length || g.vidas<=0){ terminar(); return; }
+  const q=g.cola[g.ronda++];
+  const orden=shuffle([0,1,2,3]);
+  g.actual={q, orden};
+  // muro con 4 huecos, de arriba a abajo
+  const zona=PLAY_BOT-PLAY_TOP, n=4, sep=14;
+  const hueco=(zona - sep*(n+1))/n;
+  const huecos=orden.map((oi,i)=>({y:PLAY_TOP+sep+i*(hueco+sep), h:hueco, oi, correcta:oi===q.correcta}));
+  // el muro aparece lejos para dar tiempo a leer (~6 s)
+  g.muro={x:PX + g.vel*6.2, huecos, resuelto:false, sep};
+  g.obst=g.obst.filter(o=>o.x<g.muro.x-260);
+}
+
+function resolver(hueco, choque){
+  const m=g.muro; if(m.resuelto) return; m.resuelto=true;
+  const q=g.actual.q;
+  const ok = hueco && hueco.correcta && !choque;
+  if(ok){
+    g.racha++; g.mejorRacha=Math.max(g.mejorRacha,g.racha); g.aciertos++;
+    const pts=100*q.dificultad + 20*(g.racha-1); g.puntos+=pts;
+    sfx.ok(); explotar(PX,g.y,"#ffd84a",24);
+    g.mensaje={ok:true,titulo:`¡Correcto! +${pts}`,texto:q.explicacion,t:4};
+  }else{
+    g.racha=0; g.vidas--; g.inv=1.6; choque?sfx.golpe():sfx.mal(); explotar(PX,g.y,"#ff6b6b",18);
+    g.mensaje={ok:false,titulo:choque?"¡Uy, chocaste!":"¡Ese no era!",texto:`Era: ${q.opciones[q.correcta]}. ${q.explicacion}`,t:5};
+  }
+  g.historial.push({q,ok,elegida:hueco?hueco.oi:null});
+}
+
+function terminar(){
+  estado="fin";
+  const total=g.historial.length;
+  document.getElementById("finTitulo").textContent = g.vidas>0 ? "¡Vuelo completo!" : "¡Aterrizaje forzoso!";
+  document.getElementById("finStats").innerHTML =
+    `⭐ <b>${g.puntos}</b> puntos &nbsp;·&nbsp; ✔ ${g.aciertos} de ${total} &nbsp;·&nbsp; 🔥 mejor racha ${g.mejorRacha}`;
+  const rev=document.getElementById("finReview"); rev.innerHTML="";
+  g.historial.filter(h=>!h.ok).forEach(h=>{
+    const d=document.createElement("div");
+    d.innerHTML=`<b>${h.q.pregunta}</b><br>✔ ${h.q.opciones[h.q.correcta]} <span class="small">· ${h.q.explicacion}</span>`;
+    rev.appendChild(d);
+  });
+  if(!rev.children.length && total) rev.innerHTML='<div style="text-align:center">¡No te equivocaste en ninguna! 🏆</div>';
+  else if(rev.children.length) rev.insertAdjacentHTML("afterbegin",'<div class="lbl" style="border:0">Para repasar</div>');
+  setTimeout(()=>document.getElementById("fin").classList.remove("hidden"),600);
+}
+
+function explotar(x,y,col,n){
+  for(let i=0;i<n;i++){const a=rand(0,Math.PI*2),v=rand(60,240);
+    g.particulas.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:rand(0.4,0.9),col})}
+}
+
+// ---------- Controles ----------
+function aletear(){
+  if(estado!=="jugando") return;
+  if(!g.empezado){ g.empezado=true; }
+  g.vy=-260; sfx.flap();
+}
+cv.addEventListener("pointerdown",e=>{e.preventDefault();aletear()});
+addEventListener("keydown",e=>{
+  if(e.code==="Space"||e.code==="ArrowUp"||e.code==="KeyW"){e.preventDefault(); if(!e.repeat) aletear();}
+  if(e.code==="Enter"&&estado!=="jugando"){ nuevaPartida(); }
+});
+document.getElementById("jugar").onclick=nuevaPartida;
+document.getElementById("otraVez").onclick=nuevaPartida;
+document.getElementById("alMenu").onclick=()=>{estado="menu";document.getElementById("fin").classList.add("hidden");document.getElementById("menu").classList.remove("hidden")};
+
+// ---------- Actualización ----------
+function update(dt){
+  // fondo siempre se mueve
+  const vf = estado==="jugando"&&g.empezado ? g.vel : 40;
+  fondo.nubes.forEach(n=>{n.x-=(n.v+vf*0.15)*dt; if(n.x<-120){n.x=W+100;n.y=rand(TOP+20,H-160)}});
+  fondo.cerros.forEach(c=>{c.x-=vf*0.3*dt; if(c.x<-160){c.x+=8*160;c.h=rand(60,130)}});
+  if(estado!=="jugando") return;
+  g.t+=dt;
+  if(g.mensaje){g.mensaje.t-=dt; if(g.mensaje.t<=0) g.mensaje=null}
+  g.particulas.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt;p.t-=dt}); g.particulas=g.particulas.filter(p=>p.t>0);
+  if(!g.empezado){ g.y=(PLAY_TOP+PLAY_BOT)/2+Math.sin(g.t*3)*10; return; }
+
+  // física de Plumi (gravedad suave)
+  g.vy+=700*dt; g.vy=Math.min(g.vy,380); g.y+=g.vy*dt;
+  g.ang=Math.max(-0.5,Math.min(0.9,g.vy/500));
+  if(g.y<PLAY_TOP+14){g.y=PLAY_TOP+14;g.vy=Math.max(0,g.vy)}
+  if(g.y>PLAY_BOT-14){g.y=PLAY_BOT-14;g.vy=Math.min(g.vy,0)}
+  if(g.inv>0) g.inv-=dt;
+
+  const dx=g.vel*dt;
+
+  // muro de respuestas
+  if(!g.muro){ g.espera-=dt; if(g.espera<=0) siguientePregunta(); }
+  if(g.muro){
+    const m=g.muro; m.x-=dx;
+    if(!m.resuelto && m.x < PX+12 && m.x+WALL_W > PX-12){
+      const R=9, h=m.huecos.find(h=>g.y-R>h.y && g.y+R<h.y+h.h);
+      if(!h){
+        // borde amable: si rozó el borde de un hueco, lo acomodamos adentro sin castigo
+        const cerca=m.huecos.find(h=>g.y>h.y-16 && g.y<h.y+h.h+16);
+        if(cerca){ g.y=Math.max(cerca.y+R+1,Math.min(cerca.y+cerca.h-R-1,g.y)); g.vy*=0.3; }
+        else resolver(null,true);
+      }
+    }
+    if(!m.resuelto && m.x+WALL_W < PX-12){
+      const h=m.huecos.find(h=>g.y>h.y && g.y<h.y+h.h);
+      resolver(h,false);
+    }
+    if(m.x+WALL_W < -40){ g.muro=null; g.espera=1.4; if(g.vidas<=0||g.ronda>=g.cola.length) terminar(); }
+  }
+
+  // nubes de tormenta y estrellas en el tramo entre muros
+  g.distSinMuro += dx;
+  const libre = !g.muro || (W+60 < g.muro.x-260) || (W+60 > g.muro.x+WALL_W+300);
+  if(libre && g.distSinMuro>320 && Math.random()<dt*1.6){
+    g.distSinMuro=0;
+    if(Math.random()<0.55) g.obst.push({x:W+60,y:rand(PLAY_TOP+50,PLAY_BOT-50),r:rand(26,36),fase:rand(0,6),amp:rand(0,40)});
+    else for(let i=0;i<3;i++) g.estrellas.push({x:W+40+i*46,y:0,base:rand(PLAY_TOP+60,PLAY_BOT-60),i});
+  }
+  g.obst.forEach(o=>{o.x-=dx;o.fase+=dt*2;o.cy=o.y+Math.sin(o.fase)*o.amp;
+    if(g.inv<=0 && Math.hypot(o.x-PX,o.cy-g.y)<o.r+10){ g.vidas--; g.inv=1.6; g.racha=0; sfx.golpe(); explotar(PX,g.y,"#8aa0ff",14);
+      g.mensaje={ok:false,titulo:"¡Nube de tormenta!",texto:"Perdiste un corazón. ¡Esquivalas!",t:2};
+      if(g.vidas<=0) terminar(); }
+  });
+  g.obst=g.obst.filter(o=>o.x>-80);
+  g.estrellas.forEach(s=>{s.x-=dx;s.y=s.base+Math.sin(g.t*3+s.i)*14;
+    if(!s.got && Math.hypot(s.x-PX,s.y-g.y)<24){s.got=true;g.puntos+=10;sfx.estrella();explotar(s.x,s.y,"#ffe066",6)}});
+  g.estrellas=g.estrellas.filter(s=>s.x>-40&&!s.got);
+}
+
+// ---------- Dibujo ----------
+function dibujarFondo(){
+  const gr=ctx.createLinearGradient(0,0,0,H); gr.addColorStop(0,"#7cc6ff"); gr.addColorStop(1,"#d9f1ff");
+  ctx.fillStyle=gr; ctx.fillRect(0,0,W,H);
+  // sol
+  ctx.fillStyle="#fff3b0"; ctx.beginPath(); ctx.arc(820,190,48,0,7); ctx.fill();
+  ctx.fillStyle="#ffe680"; ctx.beginPath(); ctx.arc(820,190,36,0,7); ctx.fill();
+  // nubes
+  fondo.nubes.forEach(n=>{ctx.fillStyle="rgba(255,255,255,.85)";const s=n.s;
+    [[0,0,26],[24,-10,30],[52,0,24],[26,8,26]].forEach(([dx,dy,r])=>{ctx.beginPath();ctx.arc(n.x+dx*s,n.y+dy*s,r*s,0,7);ctx.fill()})});
+  // cerros
+  ctx.fillStyle="#8fd18b";
+  fondo.cerros.forEach(c=>{ctx.beginPath();ctx.ellipse(c.x+80,H-GROUND,110,c.h,0,Math.PI,0);ctx.fill()});
+  ctx.fillStyle="#5fb35a"; ctx.fillRect(0,H-GROUND,W,GROUND);
+  ctx.fillStyle="#4c9a48"; for(let x=(-(g&&g.t||0)*(g?g.vel:40))%24;x<W;x+=24) ctx.fillRect(x,H-GROUND,12,4);
+}
+
+function dibujarPlumi(x,y,ang,t,parpadeo){
+  if(parpadeo && Math.floor(t*12)%2) ctx.globalAlpha=0.35;
+  ctx.save(); ctx.translate(x,y); ctx.rotate(ang);
+  // cola
+  ctx.fillStyle="#ff8a3d"; ctx.beginPath(); ctx.moveTo(-14,0); ctx.lineTo(-28,-9); ctx.lineTo(-26,0); ctx.lineTo(-28,9); ctx.closePath(); ctx.fill();
+  // cuerpo
+  ctx.fillStyle="#ffcf3f"; ctx.beginPath(); ctx.ellipse(0,0,18,14,0,0,7); ctx.fill();
+  ctx.fillStyle="#fff2c2"; ctx.beginPath(); ctx.ellipse(3,5,11,7,0,0,7); ctx.fill();
+  // ala (aletea)
+  const a=Math.sin(t*22)*0.6;
+  ctx.save(); ctx.translate(-3,-2); ctx.rotate(-0.3+a); ctx.fillStyle="#ff9f4a";
+  ctx.beginPath(); ctx.ellipse(-4,-6,11,6,-0.4,0,7); ctx.fill(); ctx.restore();
+  // ojo y pico
+  ctx.fillStyle="#fff"; ctx.beginPath(); ctx.arc(8,-5,5.5,0,7); ctx.fill();
+  ctx.fillStyle="#1d2b3a"; ctx.beginPath(); ctx.arc(9.5,-5,2.8,0,7); ctx.fill();
+  ctx.fillStyle="#e2582b"; ctx.beginPath(); ctx.moveTo(16,-2); ctx.lineTo(26,1); ctx.lineTo(16,5); ctx.closePath(); ctx.fill();
+  // gorrito de graduación (es una ave estudiosa)
+  ctx.fillStyle="#2b3a55"; ctx.fillRect(-6,-19,14,5); ctx.beginPath(); ctx.moveTo(-12,-19); ctx.lineTo(1,-25); ctx.lineTo(14,-19); ctx.lineTo(1,-14); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle="#ffd84a"; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(1,-20); ctx.lineTo(12,-15); ctx.lineTo(12,-9); ctx.stroke();
+  ctx.restore(); ctx.globalAlpha=1;
+}
+
+function dibujarMuro(m){
+  const col=colorMateria(g.actual.q.materia);
+  // segmentos del muro (columnas de ladrillo arcoíris)
+  const segs=[]; let y=PLAY_TOP;
+  m.huecos.forEach(h=>{segs.push([y,h.y]); y=h.y+h.h}); segs.push([y,PLAY_BOT]);
+  segs.forEach(([a,b])=>{ if(b-a<1) return;
+    ctx.fillStyle="#7a4b2a"; rr(m.x,a,WALL_W,b-a,6); ctx.fill();
+    ctx.fillStyle="#9c6438"; rr(m.x+4,a+3,WALL_W-8,b-a-6,4); ctx.fill();
+  });
+  // carteles con las opciones (flotan delante del muro)
+  const letras="ABCD";
+  m.huecos.forEach((h,i)=>{
+    const bw=230, bx=m.x-bw-10, pad=8;
+    const mostrarResultado=m.resuelto;
+    let fill="#ffffff", borde=col;
+    if(mostrarResultado){ fill = h.correcta ? "#c6f6d5" : "#fed7d7"; borde = h.correcta ? "#2f855a" : "#c53030"; }
+    ctx.globalAlpha=0.94; ctx.fillStyle=fill; rr(bx,h.y+4,bw,h.h-8,12); ctx.fill(); ctx.globalAlpha=1;
+    ctx.lineWidth=3; ctx.strokeStyle=borde; rr(bx,h.y+4,bw,h.h-8,12); ctx.stroke();
+    // flecha hacia el hueco
+    ctx.fillStyle=borde; ctx.beginPath(); ctx.moveTo(bx+bw+2,h.y+h.h/2-8); ctx.lineTo(bx+bw+10,h.y+h.h/2); ctx.lineTo(bx+bw+2,h.y+h.h/2+8); ctx.fill();
+    // letra
+    ctx.fillStyle=borde; ctx.beginPath(); ctx.arc(bx+20,h.y+h.h/2,13,0,7); ctx.fill();
+    ctx.fillStyle="#fff"; ctx.font="bold 15px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText(letras[i],bx+20,h.y+h.h/2+1);
+    // texto
+    const txt=g.actual.q.opciones[h.oi];
+    let size=17, lines; do{ lines=wrap(txt,bw-50-pad,`bold ${size}px Trebuchet MS, Verdana, sans-serif`); size--; }while((lines.length*(size+5)>h.h-14) && size>11);
+    size++; ctx.font=`bold ${size}px Trebuchet MS, Verdana, sans-serif`; ctx.fillStyle="#1d2b3a"; ctx.textAlign="left";
+    const lh=size+4, y0=h.y+h.h/2-(lines.length-1)*lh/2;
+    lines.forEach((l,k)=>ctx.fillText(l,bx+40,y0+k*lh));
+  });
+}
+
+function dibujarNubeTormenta(o){
+  ctx.save(); ctx.translate(o.x,o.cy); const s=o.r/30;
+  ctx.fillStyle="#5a6378";
+  [[-18,4,18],[0,-6,22],[18,4,17],[0,8,18]].forEach(([dx,dy,r])=>{ctx.beginPath();ctx.arc(dx*s,dy*s,r*s,0,7);ctx.fill()});
+  ctx.fillStyle="#ffe14d"; ctx.beginPath(); ctx.moveTo(-2*s,12*s); ctx.lineTo(6*s,12*s); ctx.lineTo(1*s,22*s); ctx.lineTo(8*s,22*s); ctx.lineTo(-6*s,40*s); ctx.lineTo(-1*s,26*s); ctx.lineTo(-7*s,26*s); ctx.closePath(); ctx.fill();
+  // carita enojada
+  ctx.fillStyle="#fff"; ctx.beginPath(); ctx.arc(-7*s,-2*s,3.5*s,0,7); ctx.arc(7*s,-2*s,3.5*s,0,7); ctx.fill();
+  ctx.strokeStyle="#2a2f3a"; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(-11*s,-9*s); ctx.lineTo(-3*s,-6*s); ctx.moveTo(11*s,-9*s); ctx.lineTo(3*s,-6*s); ctx.stroke();
+  ctx.restore();
+}
+
+function dibujarEstrella(x,y,r){
+  ctx.fillStyle="#ffd84a"; ctx.strokeStyle="#e0a800"; ctx.lineWidth=2; ctx.beginPath();
+  for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5, rr2=i%2?r*0.45:r; ctx.lineTo(x+Math.cos(a)*rr2,y+Math.sin(a)*rr2)}
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+}
+
+function dibujarHUD(){
+  // cartel de pregunta
+  ctx.fillStyle="#fffdf6"; rr(10,8,W-20,TOP-10,14); ctx.fill();
+  if(g.actual && g.muro){
+    const q=g.actual.q, col=colorMateria(q.materia);
+    ctx.fillStyle=col; rr(10,8,8,TOP-10,4); ctx.fill();
+    ctx.font="bold 13px Trebuchet MS, Verdana, sans-serif"; ctx.textAlign="left"; ctx.textBaseline="top";
+    const tag=`${nombreCorto(q.materia).toUpperCase()} · ${"★".repeat(q.dificultad)}${"☆".repeat(3-q.dificultad)} · Pregunta ${g.ronda} de ${g.cola.length}`;
+    ctx.fillStyle=col; ctx.fillText(tag,30,16);
+    let size=24, lines; do{lines=wrap(q.pregunta,W-60,`bold ${size}px Trebuchet MS, Verdana, sans-serif`);size--}while(lines.length*(size+6)>TOP-44&&size>14); size++;
+    ctx.font=`bold ${size}px Trebuchet MS, Verdana, sans-serif`; ctx.fillStyle="#1d2b3a";
+    lines.forEach((l,i)=>ctx.fillText(l,30,36+i*(size+5)));
+  }else{
+    ctx.font="bold 22px Trebuchet MS, Verdana, sans-serif"; ctx.fillStyle="#55657a"; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText(g.empezado ? (g.ronda>=g.cola.length?"¡Último tramo!":"Preparate… se viene una pregunta") : "Tocá o apretá Espacio para despegar",W/2,TOP/2+4);
+  }
+  // vidas y puntos
+  ctx.textBaseline="middle"; ctx.textAlign="left"; ctx.font="22px Trebuchet MS, Verdana, sans-serif";
+  for(let i=0;i<VIDAS;i++){ ctx.globalAlpha=i<g.vidas?1:0.25; ctx.fillText("❤️",18+i*30,TOP+26); } ctx.globalAlpha=1;
+  ctx.textAlign="right"; ctx.font="bold 24px Trebuchet MS, Verdana, sans-serif"; ctx.fillStyle="#1d2b3a";
+  ctx.fillText(`⭐ ${g.puntos}`,W-18,TOP+26);
+  if(g.racha>1){ctx.font="bold 16px Trebuchet MS, Verdana, sans-serif";ctx.fillStyle="#e2582b";ctx.fillText(`🔥 racha x${g.racha}`,W-18,TOP+52)}
+  // mensaje de respuesta
+  if(g.mensaje){
+    const m=g.mensaje, bw=560, alpha=Math.min(1,m.t*2);
+    ctx.globalAlpha=alpha;
+    const lines=wrap(m.texto,bw-40,"17px Trebuchet MS, Verdana, sans-serif"); const bh=56+lines.length*22;
+    const bx=(W-bw)/2, by=H-GROUND-bh-14;
+    ctx.fillStyle=m.ok?"#f0fff4":"#fff5f5"; rr(bx,by,bw,bh,14); ctx.fill();
+    ctx.lineWidth=3; ctx.strokeStyle=m.ok?"#2f855a":"#c53030"; rr(bx,by,bw,bh,14); ctx.stroke();
+    ctx.textAlign="center"; ctx.textBaseline="top"; ctx.font="bold 22px Trebuchet MS, Verdana, sans-serif"; ctx.fillStyle=m.ok?"#2f855a":"#c53030";
+    ctx.fillText(m.titulo,W/2,by+12);
+    ctx.font="17px Trebuchet MS, Verdana, sans-serif"; ctx.fillStyle="#1d2b3a"; lines.forEach((l,i)=>ctx.fillText(l,W/2,by+44+i*22));
+    ctx.globalAlpha=1;
+  }
+}
+
+function draw(){
+  dibujarFondo();
+  if(estado==="menu" || !g){ dibujarPlumi(W/2, 360+Math.sin(performance.now()/300)*12, 0, performance.now()/1000,false); return; }
+  g.estrellas.forEach(s=>dibujarEstrella(s.x,s.y,13));
+  g.obst.forEach(dibujarNubeTormenta);
+  if(g.muro) dibujarMuro(g.muro);
+  g.particulas.forEach(p=>{ctx.globalAlpha=Math.min(1,p.t*2);ctx.fillStyle=p.col;ctx.fillRect(p.x-3,p.y-3,6,6)}); ctx.globalAlpha=1;
+  dibujarPlumi(PX,g.y,g.ang,g.t,g.inv>0);
+  dibujarHUD();
+}
+
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(0.033,(now-last)/1000); last=now;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+// para pruebas automáticas
+window.__juego = { get g(){return g}, get estado(){return estado}, nuevaPartida, aletear };
+</script>
+</body>
+</html>

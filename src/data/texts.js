@@ -47,6 +47,14 @@ export const TEXTS = {
   muteOn: "🔇",
   muteOff: "🔊",
   topicError: "El tema tiene errores:",
+  catalogError: "El catálogo tiene errores:",
+  subjectTopics: "{count} temas",
+  subjectOneTopic: "1 tema",
+  subjectNoTopics: "Muy pronto",
+  topicsTitle: "{emoji} {name}",
+  topicLevels: "{count} niveles · de {from} a {to}",
+  gamesTitle: "🎮 {topic}",
+  play: "▶",
 };
 
 export const MEDALS = ["🥇", "🥈", "🥉"];

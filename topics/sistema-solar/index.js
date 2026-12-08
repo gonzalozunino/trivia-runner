@@ -15,6 +15,7 @@ const PLANETS = [
 export default {
   id: "sistema-solar",
   subject: "El sistema solar",
+  area: "ciencias-naturales", // asignatura (ver topics/subjects.js)
   pitch: "Viaja desde el Sol hasta el último planeta: salta obstáculos, junta estrellas y responde las preguntas de los portales.",
   collectHelp: "Junta estrellas ⭐ para sumar puntos.",
 
