@@ -7,6 +7,7 @@
  *   TR.preguntas()   [{ id, materia, dificultad (1-3), pregunta, opciones[4], correcta, explicacion }]
  *   TR.materias(l)   con tema: [la materia del tema] si está en la lista l; sin tema: null
  *   TR.tema          el tema elegido ({ id, nombre, asignatura, preguntas }) o null
+ *   TR.menu          el menú del juego (open, close, isOpen), ver games/shared/nav.js
  */
 (function () {
   var data = window.TRIVIA_TEMAS || { temas: [], menu: "../index.html" };
@@ -33,19 +34,82 @@
     },
   };
 
-  // Botón para volver a la lista de juegos del tema (o al inicio del catálogo).
+  // Menú del juego (games/shared/nav.js): cambiar de juego, de materia o volver al menú principal.
+  // Mientras está abierto, el juego queda congelado (ver congelar()).
+  var nav = data.nav;
+  var archivo = (window.location.pathname.split("/").pop() || "");
+  var juego = nav && nav.games.filter(function (g) { return g.file === archivo; })[0];
   document.addEventListener("DOMContentLoaded", function () {
-    var a = document.createElement("a");
-    var params = tema ? "?asignatura=" + encodeURIComponent(tema.asignatura.id) + "&tema=" + encodeURIComponent(tema.id) : "";
-    a.href = data.menu + params;
-    a.textContent = "⌂ " + (tema ? "Juegos de " + tema.nombre : "Trivia Runner");
-    a.title = "Volver al menú de Trivia Runner";
-    a.className = "tr-volver";
-    var css = document.createElement("style");
-    css.textContent = ".tr-volver{position:fixed;left:50%;transform:translateX(-50%);bottom:6px;z-index:2147483000;" +
-      "font:600 12px/1.2 system-ui,sans-serif;background:rgba(25,22,48,.8);color:#fff;padding:5px 12px;border-radius:999px;" +
-      "text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.25);white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis}";
-    document.head.appendChild(css);
-    document.body.appendChild(a);
+    if (!nav || !window.TRNav) return;
+    window.TR.menu = window.TRNav.mount({
+      menu: data.menu, gamesDir: "", params: nav.params, texts: nav.texts, games: nav.games, subjects: nav.subjects,
+      here: { gameId: juego ? juego.id : null, topic: tema ? { id: tema.id, name: tema.nombre } : null,
+        subjectId: tema ? tema.asignatura.id : null },
+      onOpen: congelar.pausar, onClose: congelar.seguir,
+    });
   });
+})();
+
+/* Pausa cualquier juego sin tocar su código: mientras el menú está abierto, se detienen los cuadros
+ * (requestAnimationFrame), el reloj (performance.now), los temporizadores y el sonido (AudioContext).
+ * Al cerrar, todo sigue desde donde estaba. Va antes que los scripts del juego para envolverlos. */
+var congelar = (function () {
+  var w = window, pausado = false, desde = 0, perdido = 0;
+  var ahora = performance.now.bind(performance);
+  var raf = w.requestAnimationFrame.bind(w);
+  var st = w.setTimeout.bind(w), ct = w.clearTimeout.bind(w), si = w.setInterval.bind(w);
+  var cuadros = [], esperando = {}, sonidos = [];
+
+  performance.now = function () { return (pausado ? desde : ahora()) - perdido; };
+  w.requestAnimationFrame = function (cb) {
+    if (!pausado) return raf(function () { cb(performance.now()); });
+    cuadros.push(cb);
+    return -cuadros.length;
+  };
+  w.setTimeout = function (fn, ms) {
+    var args = [].slice.call(arguments, 2), id;
+    id = st(function () {
+      if (pausado) esperando[id] = function () { run(fn, args); };
+      else run(fn, args);
+    }, ms);
+    return id;
+  };
+  w.clearTimeout = function (id) { delete esperando[id]; ct(id); };
+  w.setInterval = function (fn, ms) {
+    var args = [].slice.call(arguments, 2);
+    return si(function () { if (!pausado) run(fn, args); }, ms);
+  };
+  var caf = w.cancelAnimationFrame.bind(w);
+  w.cancelAnimationFrame = function (id) { if (id < 0) cuadros[-id - 1] = null; else caf(id); };
+  function run(fn, args) { if (typeof fn === "function") fn.apply(w, args); }
+  ["AudioContext", "webkitAudioContext"].forEach(function (name) {
+    var Original = w[name];
+    if (!Original) return;
+    var Envuelto = function () {
+      var ctx = new (Function.prototype.bind.apply(Original, [null].concat([].slice.call(arguments))))();
+      sonidos.push(ctx);
+      return ctx;
+    };
+    Envuelto.prototype = Original.prototype;
+    w[name] = Envuelto;
+  });
+
+  return {
+    pausar: function () {
+      if (pausado) return;
+      pausado = true;
+      desde = ahora();
+      sonidos.forEach(function (c) { if (c.state === "running") { c.__trPausado = true; c.suspend(); } });
+    },
+    seguir: function () {
+      if (!pausado) return;
+      pausado = false;
+      perdido += ahora() - desde;
+      sonidos.forEach(function (c) { if (c.__trPausado) { c.__trPausado = false; c.resume(); } });
+      var pendientes = esperando; esperando = {};
+      Object.keys(pendientes).forEach(function (id) { pendientes[id](); });
+      var cola = cuadros; cuadros = [];
+      cola.forEach(function (cb) { if (cb) raf(function () { cb(performance.now()); }); });
+    },
+  };
 })();

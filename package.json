@@ -7,9 +7,11 @@
   "scripts": {
     "dev": "node scripts/serve.mjs",
     "build": "node scripts/build.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "test:e2e": "node scripts/build.mjs && node tests/e2e/navigation.mjs"
   },
   "devDependencies": {
-    "esbuild": "0.24.2"
+    "esbuild": "0.24.2",
+    "playwright": "^1.63.0"
   }
 }

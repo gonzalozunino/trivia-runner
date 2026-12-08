@@ -29,6 +29,7 @@ import { PauseView } from "./ui/PauseView.js";
 import { ResultsView } from "./ui/ResultsView.js";
 import { RecordsView } from "./ui/RecordsView.js";
 import { CatalogView } from "./ui/CatalogView.js";
+import { NavView } from "./ui/NavView.js";
 import { readRoute, go, push, openGame } from "./ui/route.js";
 import { fitStageToWindow } from "./ui/stageScaler.js";
 
@@ -214,6 +215,8 @@ function startGame(topicModule, onCatalog) {
   stage.addEventListener("click", event => { if (event.target.closest("button")) sfx.play("click"); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) game.pause(); });
   window.addEventListener("blur", () => game.pause());
+  // The in-game menu (change game or subject) pauses a level in progress; "Seguir" goes on from the pause screen.
+  if (onCatalog) new NavView({ topic: topicModule, topics, subjects, games: GAMES }, { onOpen: () => game.pause() });
 
   /* ---------- start ---------- */
   setMuted(preferences.muted);

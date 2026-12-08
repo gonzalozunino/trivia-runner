@@ -16,6 +16,14 @@ La versión completa abre en un menú de tres pantallas:
 
 La dirección guarda la pantalla (`?asignatura=…`, `&tema=…`, `?jugar=…`), así que el botón Atrás del navegador y los enlaces directos funcionan. Desde el menú de Trivia Runner, **🎮 Otros juegos** vuelve a la lista de juegos del tema.
 
+**Mientras juegas**, los 9 juegos tienen el mismo botón **☰ Menú** abajo al centro (también en celular). Abre un panel que pausa el juego y permite:
+
+- **🎮 Cambiar de juego**: cualquiera de los 9, con el mismo tema.
+- **📚 Cambiar de materia**: lleva a los temas de esa asignatura (o directo a sus juegos si tiene un solo tema).
+- **🔎 Otro tema** de la misma asignatura, **🏠 Menú principal** o **▶ Seguir jugando** (también con `Esc`).
+
+El panel es `games/shared/nav.js` con el estilo de `styles/nav.css`, iguales en Trivia Runner y en las páginas de `games/`.
+
 - Saltar: tocar la pantalla, clic, `Espacio` o `↑` (mantén pulsado para saltar seguido)
 - Preguntas: clic o teclas `1`–`4` · `P`/`Esc`: pausa · `M`: silenciar
 - Dificultades de los niveles: 🙂 **Fácil**, 😐 **Normal**, 😠 **Difícil**, 😡 **Muy difícil**, 🤯 **Extremo** y 👹 **Demonio**. Cuanto más difícil, más rápido, menos vidas, más preguntas y saltos más complejos:
@@ -39,6 +47,7 @@ npm run build                            # crea dist/index.html con el menú com
 npm run build -- --topic=sistema-solar   # solo Trivia Runner con un tema: dist/sistema-solar.html, sin menú
 npm run dev                              # para desarrollar: http://localhost:8000 (acepta --topic=… también)
 npm test                                 # pruebas
+npm run test:e2e                         # pruebas de uso en el navegador (build + Playwright): menú ☰ en los 9 juegos
 ```
 
 `dist/index.html` se abre con doble clic y funciona sin internet (deja `dist/games/` a su lado). Con `--topic=…` sale un único HTML con **un solo tema**, como antes.
