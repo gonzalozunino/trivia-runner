@@ -49,5 +49,6 @@ Markup defines structure. Styles define appearance. Logic defines behavior. Data
 - Obstacle patterns: after adding or changing one, `npm test` must still show every pattern pair passable (tests/patterns.test.js). Leave landing room after anything tall.
 - Topics: every topic has an `area` (a subject id from `topics/subjects.js`) and is listed in `topics/index.js`; tests fail otherwise.
 - Questions: the correct answer is always **first** in `answers`; they are shuffled at play time. Use `group` when two questions cover the same idea so they don't appear in the same game.
+- Bank questions (`topics/banco-6to-grado.js`) keep their 6.º grado `curricula_pagina` and cite where the fact was checked in `fuente` and `fuente_url` (tests/banco.test.js).
 - Concept names carry their Spanish article ("el hígado", "la Tierra"); generated questions rely on it.
 - All player-facing text is in Spanish. The sistema digestivo topic follows the school syllabus: función del sistema digestivo; ingestión y digestión; órganos, glándulas y partes con su función; recorrido del alimento.
