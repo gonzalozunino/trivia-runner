@@ -49,4 +49,6 @@ test("prepareGame inlines the questions and the bridge", async () => {
   assert.match(html, /window\.TRIVIA_TEMAS = \{/);
   assert.match(html, /window\.TR = \{/);
   assert.ok(html.indexOf("window.TR = {") < html.indexOf("</head>"));
+  assert.match(html, /window\.TRNav = \{/, "the in-game menu");
+  assert.match(html, /\.tr-nav__toggle/, "the in-game menu's style");
 });

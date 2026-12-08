@@ -57,4 +57,19 @@ export const TEXTS = {
   play: "▶",
 };
 
+/** In-game menu (games/shared/nav.js), in Trivia Runner and in every game of games/. */
+export const NAV_TEXTS = {
+  toggle: "☰ Menú",
+  toggleTitle: "Cambiar de juego o de materia",
+  title: "Menú",
+  close: "Cerrar el menú",
+  playing: "Estás jugando {game}.",
+  playingTopic: "Estás jugando {game} con {topic}.",
+  games: "🎮 Cambiar de juego",
+  subjects: "📚 Cambiar de materia",
+  otherTopic: "🔎 Otro tema de {subject}",
+  home: "🏠 Menú principal",
+  resume: "▶ Seguir jugando",
+};
+
 export const MEDALS = ["🥇", "🥈", "🥉"];

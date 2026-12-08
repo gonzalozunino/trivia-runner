@@ -24,7 +24,9 @@ estilo y lógica) que **no trae preguntas**: las recibe del tema elegido en el m
    - `TR.preguntas()`: las preguntas del tema (`{ id, materia, dificultad, pregunta, opciones, correcta, explicacion }`);
      sin tema, todas las de los repasos de 6.º grado.
    - `TR.materias(lista)`: la materia (asignatura) del tema, para dejarla elegida en el menú del juego.
-   - un botón "⌂ Juegos de …" para volver al menú.
+   - el botón **☰ Menú** (`shared/nav.js`, estilo en `styles/nav.css`): cambiar de juego, de materia o de tema, o volver
+     al menú principal. Mientras está abierto, el juego queda en pausa: el puente detiene sus cuadros, su reloj, sus
+     temporizadores y su sonido sin tocar el código del juego.
 
 Por eso los juegos se abren desde el menú (o con `npm run dev`), no con doble clic sobre `games/`.
 El build deja todo listo para abrir sin internet en `dist/index.html` y `dist/games/`.
@@ -32,4 +34,5 @@ El build deja todo listo para abrir sin internet en `dist/index.html` y `dist/ga
 ## Agregar un juego
 
 1. Pon la página en `games/<id>.html` y toma las preguntas con `TR.preguntas()` (y, si filtra por materia, `TR.materias(…)`).
-2. Agrégalo a `games/index.js`. `npm test` comprueba que exista y que no traiga preguntas propias.
+2. Agrégalo a `games/index.js`. `npm test` comprueba que exista y que no traiga preguntas propias, y `npm run test:e2e`
+   que su menú ☰ se vea y funcione en computadora y celular.
