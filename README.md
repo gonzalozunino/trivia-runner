@@ -43,6 +43,8 @@ npm test                                 # pruebas
 
 `dist/index.html` se abre con doble clic y funciona sin internet (deja `dist/games/` a su lado). Con `--topic=…` sale un único HTML con **un solo tema**, como antes.
 
+**En línea:** https://gonzalozunino.github.io/trivia-runner/ . Cada merge a la rama principal pasa las pruebas, arma `dist/` y lo publica en GitHub Pages (`.github/workflows/pages.yml`). También se puede publicar a mano desde la pestaña Actions → «Publicar en GitHub Pages» → *Run workflow*.
+
 ## Temas incluidos
 
 | Tema | Carpeta | Contenido |
